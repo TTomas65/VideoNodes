@@ -4,7 +4,6 @@ export const gradientShapes = { linear: 'Lineáris', radial: 'Radiális', lights
 export const gradientMotion = { still: 'Statikus', rotate: 'Forgatás', drift: 'Sodródás', pulse: 'Pulzálás' };
 export const imageFits = { cover: 'Kitöltés', contain: 'Teljes kép', stretch: 'Nyújtás' };
 export const maxImageData = 4_200_000;
-export const maxProjectImageData = 36_000_000;
 
 const palette = (...colors) => colors.map((color, index) => ({ color, at: Math.round(index * 100 / (colors.length - 1)) }));
 export const presets = [

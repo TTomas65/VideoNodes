@@ -244,7 +244,7 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
   const minY = Math.min(...projectedY);
   let lensCanvas;
 
-  function paintLens(line, offset, baseline, visible, center, radius, amount) {
+  function paintLens(ctx, line, offset, baseline, visible, center, radius, amount) {
     const pad = line.size * 0.45;
     const start = Math.floor(Math.max(center - radius, offset - pad));
     const end = Math.ceil(Math.min(center + radius, offset + line.renderWidth + pad));
@@ -283,7 +283,7 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
     }
   }
 
-  function paintWave(line, offset, baseline, visible, motion, intensity, envelope, cycles) {
+  function paintWave(ctx, line, offset, baseline, visible, motion, intensity, envelope, cycles) {
     let glyphIndex = line.start;
     ctx.textAlign = 'center';
     for (const part of line.parts) {
@@ -301,7 +301,7 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
     ctx.textAlign = 'left';
   }
 
-  function paintShimmer(line, offset, baseline, visible, center, radius, intensity, envelope, motion) {
+  function paintShimmer(ctx, line, offset, baseline, visible, center, radius, intensity, envelope, motion) {
     if (center + radius > offset && center - radius < offset + line.renderWidth) {
       const lean = radius * 0.16;
       const band = ctx.createLinearGradient(center - radius, baseline - lean, center + radius, baseline + lean);
@@ -337,7 +337,8 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
       const reference = mode === 'in' ? first : mode === 'out' ? last : first + blockHeight * progress;
       return toPlaneY(from + (to - from) * progress) - reference;
     },
-    draw(progress, middle, motion, options, scrollOffset = 0) {
+    draw(progress, middle, motion, options, scrollOffset = 0, target = ctx) {
+      const ctx = target;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       let visible = data.effect === 'type' ? Math.floor(progress * count) : count;
@@ -375,10 +376,10 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
         const radius = span * advance;
         const withinLens = middle === 'lens' && envelope > 0.001 && radius >= 1
           && center + radius > offset && center - radius < offset + line.renderWidth;
-        if (withinLens) paintLens(line, offset, baseline, visible, center, radius, intensity * envelope * 0.55);
-        else if (middle === 'wave') paintWave(line, offset, baseline, visible, motion, intensity, envelope, span);
+        if (withinLens) paintLens(ctx, line, offset, baseline, visible, center, radius, intensity * envelope * 0.55);
+        else if (middle === 'wave') paintWave(ctx, line, offset, baseline, visible, motion, intensity, envelope, span);
         else paintLine(ctx, line, offset, baseline, visible);
-        if (middle === 'shimmer' && radius > 0) paintShimmer(line, offset, baseline, visible, center, radius, intensity, envelope, motion);
+        if (middle === 'shimmer' && radius > 0) paintShimmer(ctx, line, offset, baseline, visible, center, radius, intensity, envelope, motion);
         visible -= line.glyphCount;
         ctx.restore();
       }

@@ -1,7 +1,7 @@
 export const entranceEffects = {
   slide: 'Beúsztatás', fog: 'Ködből előtűnés', bounce: 'Bepattogás',
   fade: 'Halványból éles', zoom: 'Közelítés', type: 'Írógép', wipe: 'Sávos felfedés', credits: 'Stábfelirat-görgetés',
-  'zoom-blur': 'Élesedő kicsinyítés',
+  'zoom-blur': 'Élesedő kicsinyítés', sand: 'Összeállás szemcsékből',
 };
 export const middleEffects = {
   none: 'Nincs', still: 'Statikus', wave: 'Hullámzás', lens: 'Nagyítólencse',
@@ -10,7 +10,7 @@ export const middleEffects = {
 export const exitEffects = {
   none: 'Nincs', fade: 'Elhalványulás', slide: 'Kiúsztatás', fog: 'Ködbe veszés',
   zoom: 'Összezsugorodás', lift: 'Felfelé elsuhanás', wipe: 'Sávos eltűnés', credits: 'Kigörgetés',
-  'zoom-blur': 'Elmosódó nagyítás',
+  'zoom-blur': 'Elmosódó nagyítás', sand: 'Homokká foszlás',
 };
 export const captionPhases = {
   entrance: { label: 'Animáció megjelenés', effects: entranceEffects },
@@ -41,6 +41,13 @@ const extras = {
 
 export function captionMotionFields(phase, effect) {
   if (effect === 'none') return {};
+  if (effect === 'sand') return {
+    intensity: { ...amount, label: 'Szóródás' },
+    dynamics,
+    detail: { ...angle(0), label: 'Söprés iránya' },
+    density: { label: 'Szemcsesűrűség', min: 35, max: 160, initial: 100, unit: '%' },
+    glow: { label: 'Peremfény', min: 0, max: 100, initial: 45, unit: '%' },
+  };
   if (effect === 'still') return {
     intensity: { label: 'Átlátszatlanság', min: 0, max: 100, initial: 100, unit: '%' },
     detail: { ...amount, label: 'Méret', min: 60, max: 140 },

@@ -5,6 +5,7 @@ import { graphemeSegments } from './caption-format';
 import { layoutCaption } from './caption-layout';
 import { captionMotionOptions, captionTiming, motionProgress } from './caption-motion';
 import { captionFontFamily } from './caption-fonts';
+import { makeCaptionSand } from './caption-sand';
 
 const graphemes = (text) => Array.from(graphemeSegments(text), ({ segment }) => segment);
 const ease = (value) => 1 - (1 - value) ** 3;
@@ -71,19 +72,22 @@ function layoutPlainText(context, text, width, height) {
   const lineHeight = size * 1.15;
   context.font = font(size);
   const centers = lines.map((line) => -context.measureText(line).width / 2);
+  const halfWidth = -Math.min(...centers);
+  const textHeight = lines.length * lineHeight;
   return {
     x: width / 2, y: height / 2, rotation: 0, fontSize: size,
     wipe: [-width * 0.415, -height / 2, width * 0.83, height],
-    draw(progress) {
-      context.font = font(size);
-      context.textAlign = 'left';
-      context.textBaseline = 'middle';
-      context.fillStyle = text.color;
+    inkBounds: [-halfWidth, -textHeight / 2, halfWidth * 2, textHeight],
+    draw(progress, _middle, _motion, _options, _scrollOffset, target = context) {
+      target.font = font(size);
+      target.textAlign = 'left';
+      target.textBaseline = 'middle';
+      target.fillStyle = text.color;
       let visible = Math.floor(progress * count);
       lines.forEach((line, index) => {
         const fragment = text.effect === 'type' ? clusters[index].slice(0, Math.max(0, visible)).join('') : line;
         if (text.effect === 'type') visible -= clusters[index].length;
-        context.fillText(fragment, centers[index], (index - (lines.length - 1) / 2) * lineHeight);
+        target.fillText(fragment, centers[index], (index - (lines.length - 1) / 2) * lineHeight);
       });
     },
   };
@@ -104,6 +108,7 @@ function prepareText(canvas, text, timing = captionTiming(text)) {
   const scrollScale = scrolling ? (text.effect === 'credits' ? entrance.detail : outgoing.detail) / 100 : 1;
   const rich = scrolling || text.runs?.length || text.alignments || text.placement || timing.middle && text.middle.effect !== 'still';
   const layout = rich ? layoutCaption(context, text, width, height, scrolling, scrollScale) : layoutPlainText(context, text, width, height);
+  const sand = (text.effect === 'sand' || text.exit?.effect === 'sand') && makeCaptionSand(context, layout);
   const [left, top, extent, blockHeight] = layout.wipe;
   const [pivotX, pivotY] = layout.pivot ?? [0, 0];
   const rollThrough = text.effect === 'credits' && !timing.middle && !timing.exit;
@@ -170,7 +175,7 @@ function prepareText(canvas, text, timing = captionTiming(text)) {
       if (effect === 'wipe') {
         const covered = 1 - (1 - easing) ** exitAmount;
         clipWipe(covered, 1 - covered, outgoing.detail);
-      } else if (effect !== 'credits' && effect !== 'zoom-blur') {
+      } else if (effect !== 'credits' && effect !== 'zoom-blur' && effect !== 'sand') {
         context.globalAlpha = (1 - easing) ** (effect === 'fade' ? exitAmount : 1);
       }
     }
@@ -179,7 +184,9 @@ function prepareText(canvas, text, timing = captionTiming(text)) {
       if (middle.detail !== 100) scaleAroundPivot(middle.detail / 100);
     }
     const draw = () => layout.draw(text.effect === 'type' ? progress ** entryAmount : progress, animation, motion, middle, scrollOffset);
-    if (text.effect === 'zoom-blur' && linear < 1) drawZoomBlur(motionProgress(1 - linear, entrance.dynamics), entrance, draw);
+    if (text.effect === 'sand' && linear < 1) sand(motionProgress(1 - linear, entrance.dynamics), entrance, draw);
+    else if (text.exit?.effect === 'sand' && exit) sand(exit, outgoing, draw);
+    else if (text.effect === 'zoom-blur' && linear < 1) drawZoomBlur(motionProgress(1 - linear, entrance.dynamics), entrance, draw);
     else if (text.exit?.effect === 'zoom-blur' && exit) drawZoomBlur(exit, outgoing, draw);
     else draw();
     context.restore();
@@ -262,15 +269,22 @@ function makeTimelinePainter(canvas, timeline, images) {
       drawBackground = prepareBackdrop(canvas, activeBackground, images.get(activeBackground?.image?.src));
     }
     drawBackground(Math.max(0, time - scene.backgroundStart / timeline.fps));
-    if (titles[index]) titles[index](sceneTime(scene, timeline.fps, time));
+    if (titles[index] && ((scene.contentEnd ?? scene.end) === scene.end || time * timeline.fps + 1e-7 < scene.contentEnd)) {
+      titles[index](sceneTime(scene, timeline.fps, time));
+    }
   };
 }
 
 export function makeTimelineScene(canvas, timeline, images) {
   const draw = makeTimelinePainter(canvas, timeline, images);
   const context = canvas.getContext('2d');
+  const lastFrame = (timeline.scenes.at(-1)?.end ?? 1) - 1;
+  const drawBlack = prepareBackdrop(canvas);
   let layers;
   return (time) => {
+    if (!timeline.scenes.length) { drawBlack(); return; }
+    // Keep the last visual frame when the audio timeline runs past the picture.
+    if (timeline.frameCount > lastFrame + 1) time = Math.min(time, lastFrame / timeline.fps);
     const index = sceneAt(timeline, time);
     const scene = timeline.scenes[index];
     if (!scene) return;

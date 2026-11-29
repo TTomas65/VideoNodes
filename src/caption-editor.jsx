@@ -13,6 +13,7 @@ import { Preview } from './preview';
 import { defaults, resolutions } from './project';
 import { TextPresetPane } from './text-preset-pane';
 import { applyStylePreset } from './text-presets';
+import { RangeInput } from './range-input';
 
 const previews = {
   ...defaultBackground,
@@ -56,6 +57,7 @@ const motionSamples = Object.fromEntries(Object.entries(captionPhases).map(([pha
   phase, Object.entries(effects).map(([id, name]) => {
     const base = { ...defaults.text, text: id === 'lines' ? 'Első sor\nMásodik sor' : id === 'credits' ? 'Stábfelirat\nVideó · Zene' : 'Mintaszöveg',
       effect: 'fade', seconds: 0.15 };
+    if (id === 'sand') Object.assign(base, { text: 'Szemcsék', color: phase === 'entrance' ? '#62baff' : '#ff954b' });
     const caption = { ...base, ...phasePatch(base, phase, { effect: id, seconds: 1 }) };
     return { id, name, caption };
   }),
@@ -94,7 +96,7 @@ function MotionPane({ text, onChange, onTune, onPlayFull, onPlayEffect, clipTimi
         <p className="caption-timing-note">{displaySeconds(totalSeconds - seconds)} mp mozdulatlanul az effekt után</p>}
       {Object.entries(fields).map(([key, { label, min, max, unit }]) => <label className="background-slider" key={key}>
         <span>{label}<span>{options[key]}{unit}</span></span>
-        <input type="range" min={min} max={max} value={options[key]} aria-label={label}
+        <RangeInput min={min} max={max} value={options[key]} aria-label={label}
           onChange={(event) => onTune(phase, effect, key, Number(event.target.value))} />
       </label>)}
       <div className="caption-effect-actions">
@@ -121,7 +123,7 @@ function MotionPane({ text, onChange, onTune, onPlayFull, onPlayEffect, clipTimi
 function PositionSlider({ label, value, limit, unit, onChange }) {
   return <label className="background-slider">
     <span>{label}<span>{value}{unit}</span></span>
-    <input type="range" aria-label={label} min={-limit} max={limit} step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} />
+    <RangeInput aria-label={label} min={-limit} max={limit} step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
 }
 
@@ -280,7 +282,7 @@ export default function CaptionEditor({ text, width, settings, background, onApp
           </div>
           <div className="gradient-preview-footer caption-playback">
             <PlaybackButtons playback={playback} />
-            <input type="range" aria-label="Felirat-előnézet pozíciója" min={playbackStart} max={playbackEnd} step="any" value={playback.time}
+            <RangeInput aria-label="Felirat-előnézet pozíciója" min={playbackStart} max={playbackEnd} step="any" value={playback.time}
               onChange={(event) => { playback.setPlaying(false); playback.seek(Number(event.target.value)); }} />
             <span className="transition-time">{displaySeconds(playback.time - playbackStart)} / {displaySeconds(playbackEnd - playbackStart)} mp</span>
           </div>

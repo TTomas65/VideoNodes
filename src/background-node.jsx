@@ -6,22 +6,19 @@ import { backgroundPattern, backgroundPatternLabel, backgroundPatterns, defaultP
 import { Color, GradientPalette, Seconds, Select } from './fields';
 import { Preview } from './preview';
 import { resolutions } from './project';
+import { RangeInput } from './range-input';
 
 function Slider({ label, unit = '%', min = 0, max = 100, step = 1, value, onChange, disabled }) {
   return <label className="background-slider">
     <span>{label}<span>{value}{unit}</span></span>
-    <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} onChange={(event) => onChange(Number(event.target.value))} />
+    <RangeInput min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
 }
 
-export function BackgroundFields({ data, settings, set, onImage }) {
-  const [editing, setEditing] = useState(false);
+function BackgroundImageFields({ data, set, onImage }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const input = useRef(null);
-  const imageMode = data.mode === 'image';
-  const patternMode = data.mode === 'pattern';
-  const pattern = data.pattern ?? defaultPattern;
 
   async function upload(event) {
     const file = event.target.files?.[0];
@@ -39,11 +36,6 @@ export function BackgroundFields({ data, settings, set, onImage }) {
   }
 
   return <>
-    <label className="field">Háttér típusa<Select aria-label="Háttér típusa" value={data.mode} onChange={(event) => set('mode', event.target.value)}>
-      <option value="gradient">Színátmenet és animáció</option><option value="pattern">Generált minták</option><option value="image">Képfeltöltés</option>
-    </Select></label>
-    {(!imageMode || data.image) && <div className="background-thumbnail"><Preview settings={settings} background={data} time={0} size={320} label="Háttér bélyegképe" /></div>}
-    {imageMode ? <>
       <input type="file" hidden ref={input} accept="image/*,.avif,.webp,.svg,.bmp" onChange={upload} />
       {data.image && <div className="background-image-name"><Image size={14} /><span title={data.image.name}>{data.image.name}</span>
         <button type="button" className="icon-button" title="Háttérkép eltávolítása" aria-label="Háttérkép eltávolítása" disabled={uploading} onClick={() => { onImage(null); setError(''); }}><Trash2 size={14} /></button>
@@ -62,16 +54,29 @@ export function BackgroundFields({ data, settings, set, onImage }) {
         <Slider label="Átlátszatlanság" value={data.opacity} onChange={(value) => set('opacity', value)} />
         <label className="field field-inline">Alapszín<Color label="Kép alapszíne" value={data.matte} onChange={(value) => set('matte', value)} /></label>
       </>}
-    </> : <>
+  </>;
+}
+
+export function BackgroundFields({ data, settings, set, onImage, editing, onEdit, onClose }) {
+  const imageMode = data.mode === 'image';
+  const patternMode = data.mode === 'pattern';
+  const pattern = data.pattern ?? defaultPattern;
+  return <>
+    <label className="field">Háttér típusa<Select aria-label="Háttér típusa" value={data.mode} onChange={(event) => set('mode', event.target.value)}>
+      <option value="gradient">Színátmenet és animáció</option><option value="pattern">Generált minták</option><option value="image">Képfeltöltés</option>
+    </Select></label>
+    {(!imageMode || data.image) && <div className="background-thumbnail"><Preview settings={settings} background={data} time={0} size={320} label="Háttér bélyegképe" /></div>}
+    {imageMode ? <BackgroundImageFields data={data} set={set} onImage={onImage} /> :
       <div className="background-summary">
         <span>{patternMode ? backgroundPatternLabel(pattern) : gradientShapes[data.gradient.shape]}</span>
         <span>{patternMode ? (pattern.animated ? 'Animált' : 'Statikus') : gradientMotion[data.gradient.motion]}</span>
-      </div>
-      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditing(true)}><Palette size={15} /> Háttér szerkesztése</button>
-      {editing && (patternMode
-        ? <PatternDialog value={pattern} settings={settings} onApply={(next) => set('pattern', next)} onClose={() => setEditing(false)} />
-        : <GradientDialog value={data.gradient} settings={settings} onApply={(gradient) => set('gradient', gradient)} onClose={() => setEditing(false)} />)}
-    </>}
+      </div>}
+    <button type="button" className="button" aria-haspopup="dialog" onClick={onEdit}><Palette size={15} /> Háttér szerkesztése</button>
+    {editing && (imageMode
+      ? <BackgroundImageDialog value={data} settings={settings} set={set} onImage={onImage} onClose={onClose} />
+      : patternMode
+        ? <PatternDialog value={pattern} settings={settings} onApply={(next) => set('pattern', next)} onClose={onClose} />
+        : <GradientDialog value={data.gradient} settings={settings} onApply={(gradient) => set('gradient', gradient)} onClose={onClose} />)}
   </>;
 }
 
@@ -117,8 +122,35 @@ function BackgroundDialog({ background, summary, moving, size = 960, settings, o
       <div className="gradient-controls">{children}</div>
     </div>
     <footer className="gradient-footer"><button type="button" className="button" onClick={() => dialog.current.close()}>Mégse</button>
-      <button type="button" className="button primary" onClick={() => { onApply(); dialog.current.close(); }}>Alkalmazás</button></footer>
+      <button type="button" className="button primary" onClick={() => { if (onApply() !== false) dialog.current.close(); }}>Alkalmazás</button></footer>
   </dialog>, document.body);
+}
+
+function BackgroundImageDialog({ value, settings, set, onImage, onClose }) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState('');
+  const tune = (key, next) => {
+    setError('');
+    setDraft((current) => ({ ...current, [key]: next }));
+  };
+
+  function apply() {
+    try {
+      if (draft.image !== value.image) onImage(draft.image);
+      for (const key of ['fit', 'x', 'y', 'zoom', 'opacity', 'matte']) {
+        if (draft[key] !== value[key]) set(key, draft[key]);
+      }
+    } catch (issue) {
+      setError(issue.message);
+      return false;
+    }
+  }
+
+  return <BackgroundDialog background={draft} settings={settings} summary={draft.image?.name ?? 'Képfeltöltés'} moving={false} onApply={apply} onClose={onClose}>
+    <section><h3>Háttérkép</h3><BackgroundImageFields data={draft} set={tune} onImage={(image) => tune('image', image)} />
+      {error && <p className="background-error" role="alert">{error}</p>}
+    </section>
+  </BackgroundDialog>;
 }
 
 function GradientDialog({ value, settings, onApply, onClose }) {

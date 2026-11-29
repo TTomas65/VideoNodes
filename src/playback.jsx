@@ -1,6 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 
+let activePlayer;
+
+export function usePlaybackFocus(onPause) {
+  const pause = useRef(onPause);
+  pause.current = onPause;
+  const stop = useRef(() => pause.current());
+  useEffect(() => () => {
+    if (activePlayer === stop.current) activePlayer = undefined;
+  }, []);
+  return () => {
+    if (activePlayer === stop.current) return;
+    const previous = activePlayer;
+    activePlayer = stop.current;
+    previous?.();
+  };
+}
+
 export function usePlayback(duration, loop, autoplay, initialTime = 0, range = null) {
   const [time, setTime] = useState(initialTime);
   const [playing, setPlaying] = useState(autoplay);

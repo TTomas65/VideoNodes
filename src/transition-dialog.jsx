@@ -3,47 +3,49 @@ import { createPortal } from 'react-dom';
 import { Eye, RotateCcw, Settings2, Shuffle, X } from 'lucide-react';
 import { Color, Seconds, Select } from './fields';
 import { Preview } from './preview';
-import { defaults, linkedBackground, outgoingRender, renderSources, scenePorts, upstream } from './project';
+import { portIndex, renderSources, scenePort } from './project';
 import { makeTimeline } from './timeline';
 import { PlaybackButtons, usePlayback } from './playback';
+import { RangeInput } from './range-input';
 import { curveField, drawTransition, maxTransitionSeconds, transitionEffects, transitionFields, transitionOptions } from './transitions';
 
 const seconds = (value) => value.toLocaleString('hu-HU', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 const hold = 0.6;
 
 function previewClip(id, nodes, edges) {
-  const render = outgoingRender(id, nodes, edges);
-  const port = render ? scenePorts.findIndex(({ id: handle }) =>
-    edges.some((edge) => edge.source === id && edge.target === render.id && edge.targetHandle === handle)) : -1;
-  if (port === -1) {
-    const text = upstream(id, nodes, edges);
-    const settings = { ...defaults.render, sceneDurations: [] };
-    const timeline = makeTimeline([{ text: text?.data, background: linkedBackground(text?.id, nodes, edges) }], settings);
-    return { timeline, settings, start: 0, duration: timeline.duration, label: 'Szövegjelenet' };
+  let single;
+  for (const edge of edges) {
+    if (edge.source !== id) continue;
+    const port = portIndex(edge.targetHandle, 'transition');
+    const render = nodes.find(({ id, type }) => id === edge.target && type === 'render');
+    if (!render || port < 0) continue;
+    const { inputs, background } = renderSources(render.id, nodes, edges);
+    const settings = render.data;
+    const timeline = makeTimeline(inputs, settings, background);
+    const index = timeline.scenes.findIndex((scene) => scene.text && scene.port === port);
+    const first = timeline.scenes[index] ?? timeline.scenes.find((scene) => scene.text && scene.port === port + 1);
+    if (!first) continue;
+    const next = index >= 0 && first.transition ? timeline.scenes[index + 1] : null;
+    const scenes = next ? [first, { ...next, transition: undefined }] : [first];
+    const end = scenes.at(-1).end;
+    const clip = {
+      timeline: { ...timeline, scenes, frameCount: end }, settings,
+      start: first.start / timeline.fps, duration: (end - first.start) / timeline.fps,
+      label: next ? `${scenePort(port).label} → ${scenePort(next.port).label}` : scenePort(first.port).label,
+    };
+    if (next) return clip;
+    single ??= clip;
   }
-
-  const { inputs, background } = renderSources(render.id, nodes, edges);
-  const settings = render.data;
-  const timeline = makeTimeline(inputs, settings, background);
-  const index = timeline.scenes.findIndex((scene) => scene.port === port);
-  if (index === -1) return { duration: 0 };
-  const first = timeline.scenes[index];
-  const next = timeline.scenes[index + 1];
-  const scenes = next ? [first, { ...next, transition: undefined }] : [first];
-  const end = scenes.at(-1).end;
-  return {
-    timeline: { ...timeline, scenes, frameCount: end }, settings,
-    start: first.start / timeline.fps,
-    duration: (end - first.start) / timeline.fps,
-    label: next ? `${scenePorts[port].label} → ${scenePorts[next.port].label}` : scenePorts[port].label,
-  };
+  return single;
 }
 
-function TransitionPreviewDialog({ id, nodes, edges, onClose }) {
+function TransitionPreviewDialog({ id, data, nodes, edges, onClose }) {
   const dialog = useRef(null);
   const title = useId();
   const clip = useMemo(() => previewClip(id, nodes, edges), [id, nodes, edges]);
-  const playback = usePlayback(clip.duration, false, clip.duration > 0);
+  const sample = useMemo(() => clip ? null : ['A', 'B'].map((letter) => makeSample(864, letter)), [clip]);
+  const duration = clip?.duration ?? data.seconds + 2 * hold;
+  const playback = usePlayback(duration, false, true);
 
   useEffect(() => { dialog.current.showModal(); }, []);
 
@@ -53,16 +55,18 @@ function TransitionPreviewDialog({ id, nodes, edges, onClose }) {
       <Eye size={17} /><h2 id={title}>Átmenet előnézete</h2>
       <button type="button" className="icon-button" aria-label="Előnézet bezárása" onClick={() => dialog.current.close()}><X size={17} /></button>
     </header>
-    {clip.duration > 0 ? <>
-      <div className="text-preview-stage"><Preview timeline={clip.timeline} settings={clip.settings} time={clip.start + playback.time} size={960} label="Jelenetváltás előnézete" /></div>
+      <div className="text-preview-stage">{clip
+        ? <Preview timeline={clip.timeline} settings={clip.settings} time={clip.start + playback.time} size={960} label="Jelenetváltás előnézete" />
+        : <TransitionSample frames={sample} effect={data.effect} options={data.tuning?.[data.effect]}
+          progress={Math.max(0, Math.min(1, (playback.time - hold) / data.seconds))} label="Váltási minta A és B között" />}
+      </div>
       <footer className="transition-preview-footer">
         <PlaybackButtons playback={playback} />
-        <input type="range" min={0} max={clip.duration} step="0.001" aria-label="Jelenet-előnézet pozíciója" value={playback.time}
+        <RangeInput min={0} max={duration} step="0.001" aria-label="Jelenet-előnézet pozíciója" value={playback.time}
           onChange={(event) => { playback.setPlaying(false); playback.seek(Number(event.target.value)); }} />
-        <span className="transition-time">{seconds(playback.time)} / {seconds(clip.duration)} mp</span>
-        <span className="transition-preview-label">{clip.label}</span>
+        <span className="transition-time">{seconds(playback.time)} / {seconds(duration)} mp</span>
+        <span className="transition-preview-label">{clip?.label ?? 'A → B minta'}</span>
       </footer>
-    </> : <p className="transition-empty">Köss egy kitöltött Szöveg kártyát az Átmenet bemenetére.</p>}
   </dialog>, document.body);
 }
 
@@ -126,7 +130,7 @@ function TuningField({ field, value, onChange }) {
   if (field.color) return <label className="field">{field.label}<Color label={field.label} value={value} onChange={onChange} /></label>;
   return <label className="background-slider">
     <span>{field.label}<span>{value}{field.unit}</span></span>
-    <input type="range" min={field.min} max={field.max} step="1" value={value} aria-label={field.label} onChange={(event) => onChange(Number(event.target.value))} />
+    <RangeInput min={field.min} max={field.max} step="1" value={value} aria-label={field.label} onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
 }
 
@@ -169,7 +173,7 @@ function TransitionEditorDialog({ data, onApply, onClose }) {
         </div>
         <div className="gradient-preview-footer transition-stage-controls">
           <PlaybackButtons playback={playback} />
-          <input type="range" min="0" max="1" step="0.001" value={progress} aria-label="Váltási minta pozíciója"
+          <RangeInput min={0} max={1} step="0.001" value={progress} aria-label="Váltási minta pozíciója"
             onChange={(event) => { playback.setPlaying(false); playback.seek(hold + Number(event.target.value) * draft.seconds); }} />
           <span className="transition-time">{Math.round(progress * 100)}%</span>
         </div>

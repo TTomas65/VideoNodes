@@ -68,7 +68,7 @@ export async function captureWorkspace(node) {
       pixelRatio: 1,
       preferredFontFormat: 'woff2',
       backgroundColor: '#30343a',
-      filter: (element) => !element.classList?.contains('toast'),
+      filter: (element) => !element.matches?.('.toast, .group-selection-hint'),
     });
     if (!preview.startsWith('data:image/jpeg;base64,')) throw new Error('A vászon képernyőképét nem sikerült elkészíteni.');
     return preview;

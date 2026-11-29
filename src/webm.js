@@ -1,10 +1,29 @@
 import { formats } from './project';
 
-export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report }) {
+async function openWebmEngine() {
   const base = new URL(`${import.meta.env.BASE_URL}ffmpeg/vp9/`, document.baseURI);
   const { default: LibAV } = await import(/* @vite-ignore */ new URL('index.mjs', base).href);
+  return LibAV.LibAV({ yesthreads: false });
+}
+
+export async function muxWebmAudio(video, audio) {
+  const engine = await openWebmEngine();
+  const output = 'present-fflow.webm';
+  try {
+    await engine.mkreadaheadfile('picture.webm', video);
+    await engine.mkreadaheadfile('sound.flac', audio);
+    const result = await engine.ffmpeg('-hide_banner', '-loglevel', 'error', '-i', 'picture.webm', '-i', 'sound.flac',
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'libopus', '-b:a', '128k', output);
+    if (result !== 0) throw new Error('A WebM képének és hangjának összeillesztése sikertelen.');
+    return new Blob([await engine.readFile(output)], { type: formats.webm.mime });
+  } finally {
+    engine.terminate();
+  }
+}
+
+export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report }) {
   // The libvpx build in ffmpeg.wasm fails on inter frames. Use LibAV.js's newer FFmpeg build for VP9.
-  const engine = await LibAV.LibAV({ yesthreads: false });
+  const engine = await openWebmEngine();
   const { width, height } = canvas;
   const { fps, crf } = settings;
   const timeBase = [1, fps];

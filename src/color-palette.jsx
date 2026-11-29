@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Minus, Palette, Plus, X } from 'lucide-react';
 import { clamp, hsvHex, inkFor, makeRamp, makeShades, readHex, toHex, toHsv, toRgb } from './palette';
+import { RangeInput } from './range-input';
 import './palette.css';
 
 function PaletteSlider({ label, value, max, track, onChange, unit = '' }) {
   return <label className="palette-slider">
     <span>{label}<output>{value}{unit}</output></span>
-    <input type="range" aria-label={label} min="0" max={max} value={value} style={{ '--track': track }}
+    <RangeInput aria-label={label} min={0} max={max} value={value} style={{ '--track': track }}
       onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
 }
