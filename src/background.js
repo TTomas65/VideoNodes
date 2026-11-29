@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { defaultPattern, paintBackgroundPattern, readBackgroundPattern } from './background-patterns';
 
 export const gradientShapes = { linear: 'Lineáris', radial: 'Radiális', lights: 'Fényfoltok' };
@@ -44,7 +45,7 @@ export function readBackground(value) {
     mode: value.mode === 'image' || value.mode === 'pattern' ? value.mode : 'gradient',
     gradient: readGradient(value.gradient),
     ...(value.mode === 'pattern' || value.pattern ? { pattern: readBackgroundPattern(value.pattern) } : {}),
-    image: image ? { src: image.src, name: typeof image.name === 'string' ? image.name.slice(0, 120) : 'Háttérkép' } : null,
+    image: image ? { src: image.src, name: typeof image.name === 'string' ? image.name.slice(0, 120) : t('Háttérkép') } : null,
     fit: Object.hasOwn(imageFits, value.fit) ? value.fit : defaultBackground.fit,
     x: range(value.x, 0, 100, defaultBackground.x), y: range(value.y, 0, 100, defaultBackground.y),
     zoom: range(value.zoom, 100, 220, defaultBackground.zoom), opacity: range(value.opacity, 0, 100, defaultBackground.opacity),

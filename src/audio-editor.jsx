@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AudioLines, Pause, Play, Upload, X } from 'lucide-react';
@@ -38,7 +39,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
       controller.signal.throwIfAborted();
       onUpload(audio);
     } catch (issue) {
-      if (!controller.signal.aborted) setError(issue.message || 'A hangfájlt nem sikerült betölteni.');
+      if (!controller.signal.aborted) setError(issue.uiMessage ?? (issue.message || "A hangfájlt nem sikerült betölteni."));
     } finally {
       if (upload.current === controller && !controller.signal.aborted) {
         upload.current = null;
@@ -53,7 +54,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
     setError('');
     claimPlayback();
     audio.play().catch((issue) => {
-      if (issue.name !== 'AbortError' && dialog.current?.open) setError('A hangfájl lejátszása sikertelen.');
+      if (issue.name !== 'AbortError' && dialog.current?.open) setError("A hangfájl lejátszása sikertelen.");
     });
   }
 
@@ -61,36 +62,36 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
     onClose={() => { upload.current?.abort(); player.current.pause(); onClose(); }}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="audio-editor-header">
-      <AudioLines size={20} /><h2 id={title}>Hang szerkesztése</h2>
-      <button type="button" className="icon-button" aria-label="Hangszerkesztő bezárása" onClick={() => dialog.current.close()}><X size={18} /></button>
+      <AudioLines size={20} /><h2 id={title}>{t("Hang szerkesztése")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Hangszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="audio-editor-body" aria-busy={loading}>
       <div className="audio-editor-file">
         <span className="audio-editor-file-icon"><AudioLines size={20} /></span>
-        <div><strong className="audio-file-name" title={data.file?.name}>{data.file?.name ?? 'Feltöltésre vár'}</strong>
-          <span>Hangfájl</span>
+        <div><strong className="audio-file-name" title={data.file?.name}>{data.file?.name ?? t("Feltöltésre vár")}</strong>
+          <span>{t("Hangfájl")}</span>
         </div>
-        <div className="audio-editor-duration"><output className="audio-length" aria-label="Hang hossza">{audioSeconds(data.duration)}</output>
-          <span>Időtartam</span>
+        <div className="audio-editor-duration"><output className="audio-length" aria-label={t("Hang hossza")}>{audioSeconds(data.duration)}</output>
+          <span>{t("Időtartam")}</span>
         </div>
       </div>
-      <input type="file" hidden ref={input} accept={audioFileAccept} aria-label="Hangfájl kiválasztása" onChange={loadFile} />
+      <input type="file" hidden ref={input} accept={audioFileAccept} aria-label={t("Hangfájl kiválasztása")} onChange={loadFile} />
       <audio ref={player} hidden src={data.file?.src} preload="auto" onPlay={() => { setStarted(true); setPlaying(true); }}
         onLoadStart={() => { setStarted(false); setPlaying(false); setTime(0); }}
         onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
         onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
       <div className="audio-editor-actions">
         <button type="button" className="button primary audio-upload" disabled={loading} onClick={() => input.current.click()}>
-          <Upload size={16} /> {loading ? 'Hangfájl beolvasása…' : data.file ? 'Hangfájl cseréje' : 'Hangfájl feltöltése'}
+          <Upload size={16} /> {loading ? t("Hangfájl beolvasása…") : data.file ? t("Hangfájl cseréje") : t("Hangfájl feltöltése")}
         </button>
         <button type="button" className="icon-button audio-editor-play" disabled={loading || !data.file}
-          aria-label={playing ? 'Hang szüneteltetése' : 'Hang lejátszása'} title={playing ? 'Hang szüneteltetése' : 'Hang lejátszása'} onClick={togglePlayback}>
+          aria-label={playing ? t("Hang szüneteltetése") : t("Hang lejátszása")} title={playing ? t("Hang szüneteltetése") : t("Hang lejátszása")} onClick={togglePlayback}>
           {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>
       </div>
       {started && data.duration > 0 && <div className="audio-editor-seek">
         <RangeInput min={0} max={data.duration} step="any" value={Math.min(time, data.duration)}
-          aria-label="Hang lejátszási pozíciója" aria-valuetext={audioSeconds(time)}
+          aria-label={t("Hang lejátszási pozíciója")} aria-valuetext={audioSeconds(time)}
           onChange={(event) => {
             const position = Number(event.target.value);
             player.current.currentTime = position;
@@ -98,8 +99,8 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
           }} />
         <output>{audioSeconds(time)} / {audioSeconds(data.duration)}</output>
       </div>}
-      {error && <p className="audio-editor-error" role="alert">{error}</p>}
+      {error && <p className="audio-editor-error" role="alert">{t(error)}</p>}
     </div>
-    <footer className="audio-editor-footer"><button type="button" className="button" onClick={() => dialog.current.close()}>Bezárás</button></footer>
+    <footer className="audio-editor-footer"><button type="button" className="button" onClick={() => dialog.current.close()}>{t("Bezárás")}</button></footer>
   </dialog>, document.body);
 }

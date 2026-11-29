@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Minus, Palette, Plus, X } from 'lucide-react';
@@ -16,9 +17,9 @@ function PaletteSlider({ label, value, max, track, onChange, unit = '' }) {
 function Counter({ label, value, min, max, onChange }) {
   return <div className="palette-count" role="group" aria-label={label}>
     <span>{label}</span>
-    <div><button type="button" aria-label={`${label} csökkentése`} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus size={16} /></button>
+    <div><button type="button" aria-label={t("{0} csökkentése", label)} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus size={16} /></button>
       <output>{value}</output>
-      <button type="button" aria-label={`${label} növelése`} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus size={16} /></button></div>
+      <button type="button" aria-label={t("{0} növelése", label)} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus size={16} /></button></div>
   </div>;
 }
 
@@ -127,9 +128,9 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
   async function copyCss() {
     try {
       await navigator.clipboard.writeText(css);
-      setNotice('A CSS színátmenet a vágólapra került.');
+      setNotice("A CSS színátmenet a vágólapra került.");
     } catch {
-      setNotice('Jelöld ki és másold a CSS mező tartalmát.');
+      setNotice("Jelöld ki és másold a CSS mező tartalmát.");
     }
   }
 
@@ -137,26 +138,26 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
 
   return <>
     <div className="palette-body">
-      <div className="palette-tabs" role="group" aria-label="Színpaletta módja">
-        <button type="button" className="button" aria-pressed={!gradient} onClick={() => chooseTab('colors')}>Árnyalatok</button>
-        <button type="button" className="button" aria-pressed={gradient} onClick={() => chooseTab('gradient')}>Színátmenet</button>
+      <div className="palette-tabs" role="group" aria-label={t("Színpaletta módja")}>
+        <button type="button" className="button" aria-pressed={!gradient} onClick={() => chooseTab('colors')}>{t("Árnyalatok")}</button>
+        <button type="button" className="button" aria-pressed={gradient} onClick={() => chooseTab('gradient')}>{t("Színátmenet")}</button>
       </div>
       <div className="palette-controls">
         <div className="palette-channels">
           <div className="palette-hex-row">
             <label className="palette-hex"><span style={{ background: picked }} /><span>HEX</span>
-              <input aria-label="Hexadecimális szín" value={hexDraft ?? picked.toUpperCase()} maxLength={7} spellCheck={false} autoComplete="off"
+              <input aria-label={t("Hexadecimális szín")} value={hexDraft ?? picked.toUpperCase()} maxLength={7} spellCheck={false} autoComplete="off"
                 aria-invalid={invalidHex} onChange={(event) => setHexDraft(event.target.value)}
                 onBlur={commitHex} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitHex(); } }} />
             </label>
-            <button type="button" className="button palette-hex-apply" disabled={invalidHex} onClick={commitHex}>Alkalmaz</button>
+            <button type="button" className="button palette-hex-apply" disabled={invalidHex} onClick={commitHex}>{t("Alkalmaz")}</button>
           </div>
           <div className="palette-rgb" role="group" aria-label="RGB">
             {['R', 'G', 'B'].map((label, index) => <label key={label}>{label}
               <input type="number" aria-label={label} min="0" max="255" value={rgb[index]}
                 onChange={(event) => setChannel(index, Number(event.target.value))} /></label>)}
           </div>
-          {['Piros', 'Zöld', 'Kék'].map((label, index) => {
+          {[t("Piros"), t("Zöld"), t("Kék")].map((label, index) => {
             const channelAt = (next) => toHex(rgb.map((value, current) => current === index ? next : value));
             return <PaletteSlider key={label} label={label} value={rgb[index]} max={255}
               track={`linear-gradient(90deg, ${channelAt(0)}, ${channelAt(255)})`} onChange={(value) => setChannel(index, value)} />;
@@ -164,49 +165,49 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
         </div>
         <ColorWheel hsv={hsv} update={setColor} />
         <div className="palette-tuning">
-          <PaletteSlider label="Színárnyalat" value={Math.floor(hsv.h)} max={359} unit="°"
+          <PaletteSlider label={t("Színárnyalat")} value={Math.floor(hsv.h)} max={359} unit="°"
             track="linear-gradient(90deg, red, #ff0, #0f0, cyan, blue, magenta, red)"
             onChange={(h) => setColor({ ...hsv, h, s: hsv.s || 1, v: hsv.v || 1 })} />
-          <PaletteSlider label="Telítettség" value={Math.round(hsv.s * 100)} max={100} unit="%"
+          <PaletteSlider label={t("Telítettség")} value={Math.round(hsv.s * 100)} max={100} unit="%"
             track={`linear-gradient(90deg, ${hsvHex({ ...hsv, s: 0 })}, ${hsvHex({ ...hsv, s: 1 })})`}
             onChange={(s) => setColor({ ...hsv, s: s / 100 })} />
-          <PaletteSlider label="Világosság" value={Math.round(hsv.v * 100)} max={100} unit="%"
+          <PaletteSlider label={t("Világosság")} value={Math.round(hsv.v * 100)} max={100} unit="%"
             track={`linear-gradient(90deg, #000, ${hsvHex({ ...hsv, v: 1 })})`}
             onChange={(v) => setColor({ ...hsv, v: v / 100 })} />
         </div>
       </div>
-      {gradient ? <section className="palette-result" aria-label="Színátmenet-generátor">
+      {gradient ? <section className="palette-result" aria-label={t("Színátmenet-generátor")}>
         <div className="palette-result-tools">
-          <div className="palette-endpoints" role="group" aria-label="Végpont szerkesztése">
+          <div className="palette-endpoints" role="group" aria-label={t("Végpont szerkesztése")}>
             {ends.map((color, index) => <button type="button" className="button" key={index} aria-pressed={endpoint === index}
               onClick={() => { setEndpoint(index); choose(hsvHex(color)); }}>
-              <span style={{ background: hsvHex(color) }} />{index === 0 ? 'Kezdőszín' : 'Végszín'}</button>)}
+              <span style={{ background: hsvHex(color) }} />{index === 0 ? t("Kezdőszín") : t("Végszín")}</button>)}
           </div>
-          <PaletteSlider label="Átmenet iránya" value={angle} max={359} unit="°" onChange={setAngle} />
-          <Counter label="Színpontok" value={steps} min={2} max={5} onChange={setSteps} />
+          <PaletteSlider label={t("Átmenet iránya")} value={angle} max={359} unit="°" onChange={setAngle} />
+          <Counter label={t("Színpontok")} value={steps} min={2} max={5} onChange={setSteps} />
         </div>
         <div className="palette-ramp" style={{ background: css }} />
         <Swatches colors={ramp.map(({ color }) => color)} labels={ramp.map(({ at }) => `${at}%`)} selected={picked} onChange={choose} />
-        <div className="palette-copy"><input aria-label="Színátmenet CSS-kódja" readOnly value={css} onFocus={(event) => event.target.select()} />
-          <button type="button" className="button" onClick={copyCss}><Copy size={14} /> CSS másolása</button></div>
-        {notice && <p className="palette-notice" role="status">{notice}</p>}
-      </section> : <section className="palette-result" aria-label="Árnyalatskála">
+        <div className="palette-copy"><input aria-label={t("Színátmenet CSS-kódja")} readOnly value={css} onFocus={(event) => event.target.select()} />
+          <button type="button" className="button" onClick={copyCss}><Copy size={14} /> {t("CSS másolása")}</button></div>
+        {notice && <p className="palette-notice" role="status">{t(notice)}</p>}
+      </section> : <section className="palette-result" aria-label={t("Árnyalatskála")}>
         <div className="palette-result-tools">
-          <label className="palette-pattern">Jelölés<select value={numbered ? 'numbered' : 'scale'} onChange={(event) => setNumbered(event.target.value === 'numbered')}>
+          <label className="palette-pattern">{t("Jelölés")}<select value={numbered ? 'numbered' : 'scale'} onChange={(event) => setNumbered(event.target.value === 'numbered')}>
             <option value="scale">50, 100 … 950</option><option value="numbered">1, 2, 3 …</option>
           </select></label>
-          <Counter label="Árnyalatok száma" min={3} max={15} value={shadeCount} onChange={setShadeCount} />
+          <Counter label={t("Árnyalatok száma")} min={3} max={15} value={shadeCount} onChange={setShadeCount} />
         </div>
         <Swatches colors={shadeColors} selected={picked} onChange={choose}
           labels={shadeColors.map((_, index) => numbered ? index + 1 : shadeCount === 11 ? scaleLabels[index] : Math.round((50 + 900 * index / (shadeCount - 1)) / 10) * 10)} />
       </section>}
     </div>
     <footer className="gradient-footer palette-footer">
-      <span className="palette-selection" aria-label="Kiválasztott szín"><i style={{ background: picked }} />{picked.toUpperCase()}</span>
-      <button type="button" className="button" onClick={onCancel}>Mégse</button>
+      <span className="palette-selection" aria-label={t("Kiválasztott szín")}><i style={{ background: picked }} />{picked.toUpperCase()}</span>
+      <button type="button" className="button" onClick={onCancel}>{t("Mégse")}</button>
       {gradient && onGradient
-        ? <button type="button" className="button primary" disabled={invalidHex} onClick={() => onGradient({ angle, stops: ramp })}><Check size={15} /> Átmenet alkalmazása</button>
-        : <button type="button" className="button primary" disabled={invalidHex} onClick={() => onApply(readHex(hexDraft ?? '') ?? picked)}><Check size={15} /> Szín alkalmazása</button>}
+        ? <button type="button" className="button primary" disabled={invalidHex} onClick={() => onGradient({ angle, stops: ramp })}><Check size={15} /> {t("Átmenet alkalmazása")}</button>
+        : <button type="button" className="button primary" disabled={invalidHex} onClick={() => onApply(readHex(hexDraft ?? '') ?? picked)}><Check size={15} /> {t("Szín alkalmazása")}</button>}
     </footer>
   </>;
 }
@@ -219,8 +220,8 @@ export default function ColorPalette({ onClose, onApply, onGradient, ...props })
   return createPortal(<dialog ref={dialog} className="gradient-dialog palette-dialog" aria-labelledby={title}
     onClose={(event) => { event.stopPropagation(); onClose(); }}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-    <header className="gradient-header"><Palette size={19} /><h2 id={title}>Színpaletta</h2>
-      <button type="button" className="icon-button" aria-label="Színpaletta bezárása" onClick={close}><X size={18} /></button>
+    <header className="gradient-header"><Palette size={19} /><h2 id={title}>{t("Színpaletta")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Színpaletta bezárása")} onClick={close}><X size={18} /></button>
     </header>
     <PalettePanel {...props} onApply={(color) => { onApply(color); close(); }} onCancel={close}
       onGradient={onGradient && ((gradient) => { onGradient(gradient); close(); })} />

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 
@@ -62,9 +63,9 @@ export function usePlayback(duration, loop, autoplay, initialTime = 0, range = n
 
 export function PlaybackButtons({ playback }) {
   return <div className="transition-playback-buttons">
-    <button type="button" className="icon-button" aria-label={playback.playing ? 'Szünet' : 'Lejátszás'} onClick={playback.toggle}>
+    <button type="button" className="icon-button" aria-label={playback.playing ? t("Szünet") : t("Lejátszás")} onClick={playback.toggle}>
       {playback.playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
     </button>
-    <button type="button" className="icon-button" aria-label="Újrajátszás" onClick={playback.restart}><RotateCcw size={15} /></button>
+    <button type="button" className="icon-button" aria-label={t("Újrajátszás")} onClick={playback.restart}><RotateCcw size={15} /></button>
   </div>;
 }

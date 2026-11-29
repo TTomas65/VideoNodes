@@ -1,3 +1,5 @@
+import { formatNumber, t } from './i18n.js';
+
 const audioTypes = {
   mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg',
   oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', webm: 'audio/webm', weba: 'audio/webm',
@@ -7,7 +9,7 @@ const audioMime = /^audio\/[a-z0-9][a-z0-9.+-]*$/i;
 const audioDataUrl = /^data:audio\/[a-z0-9][a-z0-9.+-]*;base64,[A-Za-z0-9+/]+={0,2}$/i;
 
 export const audioFileAccept = ['audio/*', ...Object.keys(audioTypes).map((extension) => `.${extension}`)].join(',');
-export const audioSeconds = (duration) => `${duration.toLocaleString('hu-HU', { maximumFractionDigits: 3 })} mp`;
+export const audioSeconds = (duration) => t('{0} mp', formatNumber(duration, { maximumFractionDigits: 3 }));
 
 export function readAudioSettings(data, limit) {
   if (data.file == null) return { file: null, duration: 0 };
@@ -17,7 +19,7 @@ export function readAudioSettings(data, limit) {
     throw new Error('A projekt érvénytelen hangfájlt tartalmaz.');
   }
   return { file: { src, id: typeof id === 'string' && id ? id : crypto.randomUUID(),
-    name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : 'Hangfájl' }, duration: data.duration };
+    name: typeof name === 'string' && name.trim() ? name.slice(0, 160) : t('Hangfájl') }, duration: data.duration };
 }
 
 function readDuration(blob, signal) {

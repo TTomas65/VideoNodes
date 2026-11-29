@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { backgroundImageSources, loadImage } from './background';
 import { resolutions } from './project';
@@ -6,7 +7,7 @@ import { loadCaptionFonts } from './caption-fonts';
 
 const emptyImages = new Map();
 
-export function Preview({ text, timeline, settings, background, time, duration, size, label = 'Animáció előnézete' }) {
+export function Preview({ text, timeline, settings, background, time, duration, size, label = t("Animáció előnézete") }) {
   const canvas = useRef(null);
   const draw = useRef(null);
   const latestTime = useRef(time);

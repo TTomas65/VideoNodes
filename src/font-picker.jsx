@@ -1,3 +1,4 @@
+import { locale, t } from './i18n';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, Type, X } from 'lucide-react';
@@ -56,7 +57,7 @@ function FontOptions({ value, selectedValue, onChoose, search }) {
   useEffect(() => {
     if (source !== 'local' || local !== null) return;
     const controller = new AbortController();
-    setStatus('Telepített betűtípusok beolvasása…');
+    setStatus("Telepített betűtípusok beolvasása…");
     fetch(`${import.meta.env.BASE_URL}api/local-fonts`, { signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error();
       const { families } = await response.json();
@@ -74,10 +75,10 @@ function FontOptions({ value, selectedValue, onChoose, search }) {
 
   const selected = fontSource(value) === source ? fontName(value) : null;
   const matches = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('hu');
+    const term = query.trim().toLocaleLowerCase(locale());
     const list = source === 'google' ? googleFonts : local ?? [];
     const families = selected ? [...new Set([selected, ...list])] : list;
-    return term ? families.filter((name) => name.toLocaleLowerCase('hu').includes(term)) : families;
+    return term ? families.filter((name) => name.toLocaleLowerCase(locale()).includes(term)) : families;
   }, [query, source, selected, local]);
   const visible = useMemo(() => matches.slice(0, limit), [matches, limit]);
   const specimens = useFontSpecimens(results, visible, source);
@@ -90,7 +91,7 @@ function FontOptions({ value, selectedValue, onChoose, search }) {
   }
 
   async function browserFonts() {
-    setStatus('Telepített betűtípusok beolvasása…');
+    setStatus("Telepített betűtípusok beolvasása…");
     try {
       const faces = await window.queryLocalFonts();
       setLocal([...new Set(faces.map(({ family }) => family).filter((name) => readCaptionFont(fontChoice('local', name))))]
@@ -108,35 +109,35 @@ function FontOptions({ value, selectedValue, onChoose, search }) {
 
   return <>
     <div className="font-dialog-controls">
-      <div className="font-source" role="group" aria-label="Betűkészlet forrása">
+      <div className="font-source" role="group" aria-label={t("Betűkészlet forrása")}>
         <button type="button" className="button" aria-pressed={source === 'google'} onClick={() => switchSource('google')}>Google Fonts</button>
         <button type="button" className="button" aria-pressed={source === 'local'} disabled={!localAvailable}
-          title={localAvailable ? undefined : 'A gépen telepített betűk helyben futtatott VideoNodes-ban érhetők el.'}
-          onClick={() => switchSource('local')}>Gépen telepített</button>
+          title={localAvailable ? undefined : t("A gépen telepített betűk helyben futtatott VideoNodes-ban érhetők el.")}
+          onClick={() => switchSource('local')}>{t("Gépen telepített")}</button>
       </div>
-      <label className="font-search"><Search size={15} /><input ref={search} type="search" aria-label="Betűtípus keresése"
-        placeholder="Keresés név szerint" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(pageSize); }}
+      <label className="font-search"><Search size={15} /><input ref={search} type="search" aria-label={t("Betűtípus keresése")}
+        placeholder={t("Keresés név szerint")} value={query} onChange={(event) => { setQuery(event.target.value); setLimit(pageSize); }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || !matches.length) return;
           event.preventDefault();
-          const exact = matches.find((name) => name.toLocaleLowerCase('hu') === query.trim().toLocaleLowerCase('hu'));
+          const exact = matches.find((name) => name.toLocaleLowerCase(locale()) === query.trim().toLocaleLowerCase(locale()));
           choose(exact ?? matches[0]);
         }} /></label>
     </div>
     <div className="font-results" ref={results}>
       {source === 'local' && status && <div className="font-status" role="status">
-        {status === 'unavailable' ? <><p>A telepített betűtípusok listája nem érhető el a helyi szerverről.</p>
-          {typeof window.queryLocalFonts === 'function' && <button type="button" className="button" onClick={browserFonts}>Betűkészletek betöltése a böngészőből</button>}
-        </> : status}
+        {status === 'unavailable' ? <><p>{t("A telepített betűtípusok listája nem érhető el a helyi szerverről.")}</p>
+          {typeof window.queryLocalFonts === 'function' && <button type="button" className="button" onClick={browserFonts}>{t("Betűkészletek betöltése a böngészőből")}</button>}
+        </> : t(status)}
       </div>}
-      {!matches.length && !(source === 'local' && status) && <p className="font-status">Nincs találat.</p>}
-      <div className="font-list" role="group" aria-label="Választható betűtípusok">
+      {!matches.length && !(source === 'local' && status) && <p className="font-status">{t("Nincs találat.")}</p>}
+      <div className="font-list" role="group" aria-label={t("Választható betűtípusok")}>
         {visible.map((name) => <button type="button" key={fontChoice(source, name)} data-specimen={source === 'google' ? name : undefined}
           aria-pressed={name === activeName} title={name}
           style={{ fontFamily: source === 'local' || specimens.has(name) ? captionFontFamily(fontChoice(source, name)) : undefined }}
           onClick={() => choose(name)}><span>{name}</span></button>)}
       </div>
-      {matches.length > limit && <button type="button" className="button font-more" onClick={() => setLimit(limit + pageSize)}>További betűtípusok</button>}
+      {matches.length > limit && <button type="button" className="button font-more" onClick={() => setLimit(limit + pageSize)}>{t("További betűtípusok")}</button>}
     </div>
   </>;
 }
@@ -145,10 +146,9 @@ export function FontPanel({ value, selectedValue, onPreview, onApply, onCancel }
   return <>
     <FontOptions value={value} selectedValue={selectedValue} onChoose={onPreview} />
     <footer className="gradient-footer font-footer">
-      <button type="button" className="button" onClick={onCancel}>Mégsem</button>
+      <button type="button" className="button" onClick={onCancel}>{t("Mégsem")}</button>
       <button type="button" className="button primary" onClick={() => onApply(selectedValue)}>
-        <Check size={15} /> Betű alkalmazása
-      </button>
+        <Check size={15} /> {t("Betű alkalmazása")}</button>
     </footer>
   </>;
 }
@@ -163,13 +163,13 @@ function FontDialog({ value, label, onChange, onClose }) {
     onClose={(event) => { event.stopPropagation(); onClose(); }}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="gradient-header"><Type size={18} /><h2 id={title}>{label}</h2>
-      <button type="button" className="icon-button" aria-label="Betűválasztó bezárása" onClick={() => dialog.current.close()}><X size={18} /></button>
+      <button type="button" className="icon-button" aria-label={t("Betűválasztó bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <FontOptions value={value} selectedValue={value} search={search} onChoose={(next) => { onChange(next); dialog.current.close(); }} />
   </dialog>, document.body);
 }
 
-export function FontPicker({ value, label = 'Betűtípus', onChange }) {
+export function FontPicker({ value, label = t("Betűtípus"), onChange }) {
   const [open, setOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(null);
   useEffect(() => {
@@ -179,7 +179,7 @@ export function FontPicker({ value, label = 'Betűtípus', onChange }) {
   }, [value]);
   return <>
     <button type="button" className="font-field" aria-haspopup="dialog" aria-expanded={open} aria-label={label}
-      title={unavailable === value ? 'A webfont jelenleg nem tölthető be. A megjelenítéshez az Inter betűtípus használatos.' : fontName(value)}
+      title={unavailable === value ? t("A webfont jelenleg nem tölthető be. A megjelenítéshez az Inter betűtípus használatos.") : fontName(value)}
       onClick={() => setOpen(true)}>
       <span>{fontName(value)}</span><ChevronDown size={13} />
     </button>

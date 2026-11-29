@@ -1,3 +1,4 @@
+import { countLabel, formatNumber, locale, t, useLanguage } from './i18n';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clapperboard, Film, Focus, Image as ImageIcon, Minus, Music2, Pause, Play, Plus, Repeat2, Shuffle, SkipBack, SkipForward, Undo2, X } from 'lucide-react';
@@ -15,7 +16,7 @@ import { transitionEffects } from './transitions';
 import { useTimelineAudio } from './timeline-audio';
 import './video-editor.css';
 
-const seconds = (value) => `${value.toLocaleString('hu-HU', { maximumFractionDigits: 3 })} mp`;
+const seconds = (value) => t("{0} mp", formatNumber(value, { maximumFractionDigits: 3 }));
 const pad = (value) => String(value).padStart(2, '0');
 const zoomLevels = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];
 const icons = { video: Film, transition: Shuffle, audio: Music2 };
@@ -30,7 +31,7 @@ function tickLabel(time, step) {
   const minutes = Math.floor(time / 60 + 1e-7);
   const rest = time - minutes * 60;
   const digits = step >= 1 ? 0 : Math.ceil(-Math.log10(step));
-  return `${pad(minutes)}:${rest.toFixed(digits).padStart(2 + (digits ? digits + 1 : 0), '0').replace('.', ',')}`;
+  return `${pad(minutes)}:${formatNumber(rest, { minimumIntegerDigits: 2, minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 function posterFrame(scene, fps) {
@@ -50,7 +51,7 @@ function buildTracks({ inputs, timeline, background }) {
     const scene = ready.get(port);
     if (text) {
       const label = scenePort(port).label;
-      const video = { kind: 'video', port, sourceId, label, name: cardNames, text, background: localBackground ?? background, scene,
+      const video = { kind: 'video', port, sourceId, label, name: cardNames?.split(' + ').map((name) => t(name)).join(' + '), text, background: localBackground ?? background, scene,
         ...(scene && { start: scene.start / fps, end: scene.end / fps, hold: (scene.end - scene.contentEnd) / fps,
           movable: movable.has(port) }) };
       tracks.push(video);
@@ -58,13 +59,13 @@ function buildTracks({ inputs, timeline, background }) {
     }
     if (transition) {
       const window = scene?.transition;
-      tracks.push({ kind: 'transition', port, label: transitionPort(port).label, name: transitionEffects[transition.effect],
+      tracks.push({ kind: 'transition', port, label: transitionPort(port).label, name: t(transitionEffects[transition.effect]),
         ...(window && { start: window.start / fps, end: window.end / fps, movable: true }) });
     }
   }
   for (const { port, data, clips } of timeline.audioTracks) {
     const label = audioPort(port).label;
-    const name = audioName(data) || 'Feltöltésre vár';
+    const name = audioName(data) || t("Feltöltésre vár");
     tracks.push({ kind: 'audio', port, label, name, data, clips });
   }
   return { videos, tracks, duration: timeline.duration };
@@ -73,18 +74,18 @@ function buildTracks({ inputs, timeline, background }) {
 const audioName = (data) => data.file?.name || data.fileName || data.filename || data.name;
 
 function backgroundName(data) {
-  if (data.mode === 'image') return data.image?.name || 'Képfeltöltés';
+  if (data.mode === 'image') return data.image?.name || t("Képfeltöltés");
   if (data.mode === 'pattern') return backgroundPatternLabel(data.pattern ?? defaultPattern);
-  return [gradientShapes[data.gradient?.shape], gradientMotion[data.gradient?.motion]].filter(Boolean).join(' · ');
+  return [gradientShapes[data.gradient?.shape], gradientMotion[data.gradient?.motion]].filter(Boolean).map((name) => t(name)).join(' · ');
 }
 
 function linkedMedia({ inputs, audio, background, backgroundId }) {
   const transitions = [];
   const backgrounds = new Map();
-  if (backgroundId) backgrounds.set(backgroundId, { sourceId: backgroundId, title: 'Közös háttér', subtitle: backgroundName(background) });
+  if (backgroundId) backgrounds.set(backgroundId, { sourceId: backgroundId, title: t("Közös háttér"), subtitle: backgroundName(background) });
   for (const [port, input] of inputs.entries()) {
     if (input.transitionId) transitions.push({
-      sourceId: input.transitionId, title: transitionPort(port).label, subtitle: transitionEffects[input.transition.effect],
+      sourceId: input.transitionId, title: transitionPort(port).label, subtitle: t(transitionEffects[input.transition.effect]),
     });
     if (input.backgroundId && input.backgroundId !== backgroundId) {
       const item = backgrounds.get(input.backgroundId);
@@ -93,12 +94,12 @@ function linkedMedia({ inputs, audio, background, backgroundId }) {
     }
   }
   return [
-    { name: 'Átmenetek', kind: 'transition', icon: Shuffle, items: transitions },
-    { name: 'Hátterek', kind: 'background', icon: ImageIcon, items: [...backgrounds.values()].map(({ scenes, ...item }) => ({
+    { name: t("Átmenetek"), kind: 'transition', icon: Shuffle, items: transitions },
+    { name: t("Hátterek"), kind: 'background', icon: ImageIcon, items: [...backgrounds.values()].map(({ scenes, ...item }) => ({
       ...item, title: item.title ?? scenes.join(' · '),
     })) },
-    { name: 'Hangbemenetek', kind: 'audio', icon: Music2, items: audio.map(({ port, sourceId, data }) => ({
-      sourceId, title: audioPort(port).label, subtitle: audioName(data) || 'Feltöltésre vár',
+    { name: t("Hangbemenetek"), kind: 'audio', icon: Music2, items: audio.map(({ port, sourceId, data }) => ({
+      sourceId, title: audioPort(port).label, subtitle: audioName(data) || t("Feltöltésre vár"),
     })) },
   ].filter(({ items }) => items.length);
 }
@@ -109,7 +110,7 @@ function IconButton({ icon: Icon, label, ...props }) {
 
 function EditSourceButton({ label, sourceId, onEdit }) {
   return sourceId && <IconButton icon={Undo2} className="icon-button video-source-edit"
-    label={`${label} forráskártyájának szerkesztése`} aria-haspopup="dialog" onClick={() => onEdit(sourceId)} />;
+    label={t("{0} forráskártyájának szerkesztése", label)} aria-haspopup="dialog" onClick={() => onEdit(sourceId)} />;
 }
 
 function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, onSelect, onSelectAudio, onSeek, onDragStart,
@@ -239,8 +240,8 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
   <div className="video-tracks-scroll" ref={trackScroll} onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}>
     <div className="video-tracks" ref={tracksElement} style={{ '--track-width': `${width}px`, '--major-tick': `${major}%`, '--minor-tick': `${major / 5}%` }}>
       <div className="video-ruler">
-        <div className="video-track-label video-ruler-label" ref={rulerLabel}>IDŐKÓD</div>
-        <div className="video-ruler-scale" role="slider" aria-label="Idővonal pozíciója" tabIndex={0}
+        <div className="video-track-label video-ruler-label" ref={rulerLabel}>{t("IDŐKÓD")}</div>
+        <div className="video-ruler-scale" role="slider" aria-label={t("Idővonal pozíciója")} tabIndex={0}
           aria-valuemin={0} aria-valuemax={duration} aria-valuenow={time} aria-valuetext={timecode(time, fps)}
           onKeyDown={seekByKey} onPointerDown={(event) => {
             if (event.button !== 0) return;
@@ -256,7 +257,7 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
           const Icon = icons[track.kind];
           const active = track.kind === 'video' && track.port === selected;
           const action = track.kind === 'transition' ? 'transition' : 'move';
-          const number = track.label.toLocaleUpperCase('hu');
+          const number = track.label.toLocaleUpperCase(locale());
           if (track.kind === 'audio') {
             const laneSelected = selectedAudio?.port === track.port;
             return <div className="video-track video-track-audio" data-track-kind="audio" data-port={track.port + 1}
@@ -270,7 +271,7 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
                 onSelectAudio(track.port);
                 scrub(event);
               }}>
-                {!track.clips.length && <span className="video-idle-clip">{track.data.file ? 'Üres hangsáv' : track.name}</span>}
+                {!track.clips.length && <span className="video-idle-clip">{track.data.file ? t("Üres hangsáv") : track.name}</span>}
                 {track.clips.map((clip) => {
                   const clipSelected = laneSelected && selectedAudio.id === clip.id;
                   return <div className="video-timeline-clip" data-selected={clipSelected} key={clip.id}
@@ -299,7 +300,7 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
             <div className="video-track-label"><Icon size={15} /><strong>{number}</strong></div>
             <div className="video-track-lane">
               {track.start === undefined
-                ? <span className="video-idle-clip" title={track.name}>{track.kind === 'transition' ? 'Jelenetpárra vár' : track.name}</span>
+                ? <span className="video-idle-clip" title={track.name}>{track.kind === 'transition' ? t("Jelenetpárra vár") : track.name}</span>
                 : <div className="video-timeline-clip" data-selected={active} style={{ left: fraction(track.start), width: fraction(track.end - track.start) }}>
                   {track.hold > 0 && <div className="video-background-tail" aria-hidden="true" style={{ width: `${track.hold / (track.end - track.start) * 100}%` }} />}
                   <button type="button" className={`video-clip-body${track.movable ? ' is-movable' : ''}`}
@@ -314,19 +315,19 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
                     <Icon size={14} /><span className="video-clip-labels"><strong>{number}</strong><span>{track.name}</span></span>
                     <small>{seconds(track.end - track.start)}</small>
                   </button>
-                  {track.kind === 'video' && <button type="button" className="video-clip-end" aria-label={`${track.label} végének húzása`}
-                    title={`Háttér hosszabbítása · ${seconds(track.hold)} hozzáadva`} {...clipGesture(track.port, 'extend')} />}
+                  {track.kind === 'video' && <button type="button" className="video-clip-end" aria-label={t("{0} végének húzása", track.label)}
+                    title={t("Háttér hosszabbítása · {0} hozzáadva", seconds(track.hold))} {...clipGesture(track.port, 'extend')} />}
                 </div>}
             </div>
           </div>;
         })}
-        {!tracks.length && <div className="video-timeline-empty">A bekötött bemenetek sávjai itt jelennek meg.</div>}
+        {!tracks.length && <div className="video-timeline-empty">{t("A bekötött bemenetek sávjai itt jelennek meg.")}</div>}
       </div>
       <div className="video-playhead-area" aria-hidden="true"><div className="video-playhead" style={{ left: fraction(time) }} /></div>
     </div>
   </div>
   {viewport.overflow > 1 && <div className="video-timeline-scrollbar">
-    <input type="range" aria-label="Idővonal vízszintes görgetése" min={0} max={viewport.overflow}
+    <input type="range" aria-label={t("Idővonal vízszintes görgetése")} min={0} max={viewport.overflow}
       value={Math.min(viewport.overflow, Math.round(scrollLeft))}
       style={{ '--scroll-thumb': `${viewport.width / (viewport.width + viewport.overflow) * 100}%` }}
       onChange={(event) => {
@@ -342,8 +343,9 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
   const sourceToEdit = useRef(null);
   const title = useId();
   const { timeline } = plan;
-  const model = useMemo(() => buildTracks(plan), [plan]);
-  const sources = useMemo(() => linkedMedia(plan), [plan]);
+  const language = useLanguage();
+  const model = useMemo(() => buildTracks(plan), [plan, language]);
+  const sources = useMemo(() => linkedMedia(plan), [plan, language]);
   const { videos, tracks, duration } = model;
   const [selectedPort, setSelectedPort] = useState(videos[0]?.port);
   const [selectedAudio, setSelectedAudio] = useState(null);
@@ -432,9 +434,9 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
     }}>
     <header className="video-editor-header">
       <span className="video-editor-icon"><Clapperboard size={20} /></span>
-      <h2 id={title}>Videók szerkesztése</h2>
+      <h2 id={title}>{t("Videók szerkesztése")}</h2>
       <span className="video-editor-format">{settings.resolution.replace('x', ' × ')} <span>·</span> {fps} fps</span>
-      <IconButton icon={X} label="Videószerkesztő bezárása" onClick={() => dialog.current.close()} />
+      <IconButton icon={X} label={t("Videószerkesztő bezárása")} onClick={() => dialog.current.close()} />
     </header>
     <div className="video-editor-scroll">
       <div ref={audio.element} hidden />
@@ -452,56 +454,55 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
           }}
           onFade={(key, length) => replaceAudioClip([setAudioFade(audioClip, key, length)])}
           onClose={() => setSelectedAudio(null)} />}
-        <section className="video-editor-monitor" aria-label="Videó előnézete">
-          <div className="video-editor-panel-bar"><h3>Előnézet</h3><span>{shown?.text ? scenePort(shown.port).label : shown ? 'Háttér' : ''}</span></div>
+        <section className="video-editor-monitor" aria-label={t("Videó előnézete")}>
+          <div className="video-editor-panel-bar"><h3>{t("Előnézet")}</h3><span>{shown?.text ? scenePort(shown.port).label : shown ? t("Háttér") : ''}</span></div>
           <div className="video-editor-screen">
-            {timeline.frameCount ? <Preview timeline={timeline} settings={settings} time={position} size={1024} label="Videó-idővonal előnézete" />
-              : <div className="video-editor-empty"><Film size={25} /><span>Köss be egy jelenetet az előnézethez.</span></div>}
-            {duration > 0 && showPoster && <button type="button" className="video-editor-overlay-play" aria-label="Előnézet lejátszása" onClick={togglePlayback}><Play size={24} fill="currentColor" /></button>}
+            {timeline.frameCount ? <Preview timeline={timeline} settings={settings} time={position} size={1024} label={t("Videó-idővonal előnézete")} />
+              : <div className="video-editor-empty"><Film size={25} /><span>{t("Köss be egy jelenetet az előnézethez.")}</span></div>}
+            {duration > 0 && showPoster && <button type="button" className="video-editor-overlay-play" aria-label={t("Előnézet lejátszása")} onClick={togglePlayback}><Play size={24} fill="currentColor" /></button>}
           </div>
-          {audio.error && <p className="audio-editor-error" role="alert">{audio.error}</p>}
+          {audio.error && <p className="audio-editor-error" role="alert">{t(audio.error)}</p>}
           <div className="video-editor-transport">
             <div className="video-timecode"><strong>{timecode(time, fps)}</strong><span> / {timecode(duration, fps)}</span></div>
             <div className="video-transport-actions">
-              <IconButton icon={SkipBack} label="Ugrás az elejére" disabled={!duration} onClick={() => seek(0)} />
-              <IconButton icon={playback.playing ? Pause : Play} label={playback.playing ? 'Szünet' : 'Lejátszás'} disabled={!duration} onClick={togglePlayback} />
-              <IconButton icon={SkipForward} label="Ugrás a végére" disabled={!duration} onClick={() => seek(duration)} />
+              <IconButton icon={SkipBack} label={t("Ugrás az elejére")} disabled={!duration} onClick={() => seek(0)} />
+              <IconButton icon={playback.playing ? Pause : Play} label={playback.playing ? t("Szünet") : t("Lejátszás")} disabled={!duration} onClick={togglePlayback} />
+              <IconButton icon={SkipForward} label={t("Ugrás a végére")} disabled={!duration} onClick={() => seek(duration)} />
             </div>
-            <IconButton icon={Repeat2} label="Ismétlés" disabled={!duration} aria-pressed={loop} onClick={() => setLoop(!loop)} />
+            <IconButton icon={Repeat2} label={t("Ismétlés")} disabled={!duration} aria-pressed={loop} onClick={() => setLoop(!loop)} />
           </div>
         </section>
-        <section className="video-editor-media" aria-label="Bekötött források">
-          <div className="video-editor-panel-bar"><h3>Bekötött jelenetek</h3><span>{videos.length}</span></div>
+        <section className="video-editor-media" aria-label={t("Bekötött források")}>
+          <div className="video-editor-panel-bar"><h3>{t("Bekötött jelenetek")}</h3><span>{videos.length}</span></div>
           <div className="video-media-library">
             <div className="video-media-grid">
               {videos.map(({ port, sourceId, label, name, text, background, scene }) => <div className="video-media-entry" key={port}>
-                <button className="video-media-item" type="button" aria-label={`${label} kiválasztása`} aria-pressed={selected?.port === port}
+                <button className="video-media-item" type="button" aria-label={t("{0} kiválasztása", label)} aria-pressed={selected?.port === port}
                   title={name} onClick={() => select(port, scene?.start / fps || 0)} onDoubleClick={() => playFrom(port, scene)}>
                   <div className="video-media-thumbnail" aria-hidden="true">
                     <Preview text={text} background={background} settings={settings} duration={scene && (scene.contentEnd - scene.start) / fps} time={captionPosterTime(text)} size={176} />
                     <span>{seconds(captionDuration(text?.text.trim() ? text : null))}</span>
                   </div>
-                  <strong>{label.toLocaleUpperCase('hu')}</strong><span className="video-media-title">{name}</span>
+                  <strong>{label.toLocaleUpperCase(locale())}</strong><span className="video-media-title">{name}</span>
                 </button>
                 <EditSourceButton label={label} sourceId={sourceId} onEdit={editSource} />
               </div>)}
-              {!videos.length && <p className="video-media-empty">A jelenetbemenetekhez kötött feliratok itt jelennek meg.</p>}
+              {!videos.length && <p className="video-media-empty">{t("A jelenetbemenetekhez kötött feliratok itt jelennek meg.")}</p>}
             </div>
             {sources.map(({ name, kind, icon: Icon, items }) => <section className={`video-source-group video-source-${kind}`} aria-label={name} key={kind}>
               <h4>{name}</h4>
               {items.map(({ sourceId, title, subtitle }) => <div className="video-source-entry" key={`${sourceId}-${title}`}>
                 <span className="video-source-icon"><Icon size={15} /></span>
-                <div className="video-source-name"><strong title={title}>{title.toLocaleUpperCase('hu')}</strong><span title={subtitle}>{subtitle}</span></div>
-                <EditSourceButton label={kind === 'background' && title !== 'Közös háttér' ? `${title} háttere` : title}
+                <div className="video-source-name"><strong title={title}>{title.toLocaleUpperCase(locale())}</strong><span title={subtitle}>{subtitle}</span></div>
+                <EditSourceButton label={kind === 'background' && sourceId !== plan.backgroundId ? t("{0} háttere", title) : title}
                   sourceId={sourceId} onEdit={editSource} />
               </div>)}
             </section>)}
           </div>
           {selected && <div className="video-media-selection">
-            <div><strong>{selected.label}</strong><span>{seconds(captionDuration(selected.scene?.text))} forrás</span></div>
-            <label className="field field-inline">Minimális jelenethossz
-              <Seconds label={`${selected.label} minimális hossza`} value={settings.sceneDurations[selected.port]}
-                max={maxSceneSeconds} placeholder={captionDuration(selected.scene?.text).toLocaleString('hu-HU')}
+            <div><strong>{selected.label}</strong><span>{seconds(captionDuration(selected.scene?.text))} {t("forrás")}</span></div>
+            <label className="field field-inline">{t("Minimális jelenethossz")}<Seconds label={t("{0} minimális hossza", selected.label)} value={settings.sceneDurations[selected.port]}
+                max={maxSceneSeconds} placeholder={formatNumber(captionDuration(selected.scene?.text))}
                 disabled={!selected.scene} onChange={(value) => {
                   if (value !== settings.sceneDurations[selected.port]) onSceneDuration(selected.port, value);
                 }} />
@@ -509,14 +510,14 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
           </div>}
         </section>
       </div>
-      <section className="video-editor-timeline" aria-label="Idővonal">
+      <section className="video-editor-timeline" aria-label={t("Idővonal")}>
         <div className="video-editor-panel-bar video-timeline-bar">
-          <h3>Idővonal</h3><span>{tracks.length} sáv <span>·</span> {seconds(duration)}</span>
+          <h3>{t("Idővonal")}</h3><span>{countLabel(tracks.length, '{0} sáv', '{0} sáv (többes)')} <span>·</span> {seconds(duration)}</span>
           <div className="video-zoom-controls">
-            <IconButton icon={Minus} label="Idővonal kicsinyítése" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} />
+            <IconButton icon={Minus} label={t("Idővonal kicsinyítése")} disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} />
             <span className="video-zoom-value">{zoomLevels[zoom] * 100}%</span>
-            <IconButton icon={Focus} label="Teljes idővonal a nézetben" aria-pressed={zoom === 0} onClick={() => setZoom(0)} />
-            <IconButton icon={Plus} label="Idővonal nagyítása" disabled={zoom >= zoomLevels.length - 1} onClick={() => setZoom(zoom + 1)} />
+            <IconButton icon={Focus} label={t("Teljes idővonal a nézetben")} aria-pressed={zoom === 0} onClick={() => setZoom(0)} />
+            <IconButton icon={Plus} label={t("Idővonal nagyítása")} disabled={zoom >= zoomLevels.length - 1} onClick={() => setZoom(zoom + 1)} />
           </div>
         </div>
         <div className="video-timeline-with-meter">
@@ -527,8 +528,8 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
         </div>
       </section>
     </div>
-    <footer className="video-editor-footer">{plan.audio.length > 0 && <span><Music2 size={13} />{`${plan.audio.length} hangsáv`}</span>}
-      <button type="button" className="button" onClick={() => dialog.current.close()}>Bezárás</button>
+    <footer className="video-editor-footer">{plan.audio.length > 0 && <span><Music2 size={13} />{countLabel(plan.audio.length, '{0} hangsáv', '{0} hangsáv (többes)')}</span>}
+      <button type="button" className="button" onClick={() => dialog.current.close()}>{t("Bezárás")}</button>
     </footer>
   </dialog>, document.body);
 }

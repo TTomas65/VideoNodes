@@ -100,7 +100,7 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
       pending.catch((issue) => {
         if (lane.pending !== pending || issue.name === 'AbortError') return;
         lane.failed = true;
-        setError(issue.name === 'NotAllowedError' ? 'A hangsáv indításához nyomd meg újra a lejátszásgombot.' : 'A hangsáv lejátszása sikertelen.');
+        setError(issue.name === 'NotAllowedError' ? "A hangsáv indításához nyomd meg újra a lejátszásgombot." : "A hangsáv lejátszása sikertelen.");
       }).finally(() => { if (lane.pending === pending) lane.pending = null; });
     }
     for (const [port, lane] of players) {

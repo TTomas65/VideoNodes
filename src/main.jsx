@@ -1,7 +1,8 @@
+import { countLabel, formatDate, formatNumber, languages, locale, message, setLanguage, t, useLanguage } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
-import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Save, Search, Settings2, Terminal, Trash2, X } from 'lucide-react';
+import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Save, Search, Settings, Settings2, Terminal, Trash2, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '@xyflow/react/dist/style.css';
@@ -19,13 +20,15 @@ import { transitionEffects } from './transitions';
 import { arrangeCards, canvasDot, canvasGrid, cardHeights } from './graph-layout';
 import { CardGroupDialog, CardGroupOverlay } from './card-group-overlay';
 import { defaultGroupColor, defaultGroupOpacity, nextGroupName, withoutGroupMembers } from './card-groups';
+import { Select } from './fields';
 
-const time = () => new Intl.DateTimeFormat('hu', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Budapest' }).format(new Date());
+const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Budapest' };
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
-const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUUID(), at: time(), message, kind, area });
+const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUUID(), at: new Date(), message, kind, area });
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const version = '0.25';
+const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
   if (!render) return null;
@@ -44,6 +47,7 @@ function IconButton({ icon: Icon, title, size = 16, className = '', ...props }) 
 }
 
 function App({ project }) {
+  const language = useLanguage();
   const [nodes, setNodes, changeNodes] = useNodesState(project.nodes.map((node, index) => ({ ...node, selected: index === 0 })));
   const [edges, setEdges, changeEdges] = useEdgesState(project.edges);
   const [groups, setGroups] = useState(project.groups);
@@ -59,7 +63,7 @@ function App({ project }) {
   const [consoleVisible, setConsoleVisible] = useState(true);
   const [fullView, setFullView] = useState(false);
   const [temporaryPanel, setTemporaryPanel] = useState(null);
-  const [consoleTab, setConsoleTab] = useState('Konzol');
+  const [consoleTab, setConsoleTab] = useState('console');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [zoom, setZoom] = useState(project.viewport?.zoom ?? 1);
@@ -93,13 +97,19 @@ function App({ project }) {
   const overallProgress = rendering?.progress ?? (result ? 100 : undefined);
   const availableRenderer = nodes.find((node) => node.type === 'render' && edges.some(({ target }) => target === node.id));
   const renderFormat = formats[(selected?.type === 'render' ? selected.data.format : result?.format ?? availableRenderer?.data.format) ?? defaults.render.format];
-  const searchResults = nodes.filter((node) => `${label[node.type]} ${node.data.text ?? ''}`.toLocaleLowerCase('hu').includes(query.toLocaleLowerCase('hu').trim()));
-  const shownLogs = consoleTab === 'Renderelés' ? logs.filter((entry) => entry.area === 'FFmpeg') : logs;
+  const searchResults = nodes.filter((node) => `${t(label[node.type])} ${node.data.text ?? ''}`.toLocaleLowerCase(locale()).includes(query.toLocaleLowerCase(locale()).trim()));
+  const shownLogs = consoleTab === 'render' ? logs.filter((entry) => entry.area === 'FFmpeg') : logs;
   const allPanelsOpen = sidebar && inspector && consoleVisible && consoleOpen;
   const showSidebar = fullView ? temporaryPanel === 'sidebar' : sidebar;
   const showInspector = fullView ? temporaryPanel === 'inspector' : inspector;
   const showConsole = fullView ? temporaryPanel === 'console' : consoleVisible;
   const consoleExpanded = fullView || consoleOpen;
+  const labeledEdges = useMemo(() => {
+    const cardTypes = new Map(nodes.map(({ id, type }) => [id, type]));
+    return edges.map((edge) => ({
+      ...edge, ariaLabel: t('Kapcsolat: {0} → {1}', t(label[cardTypes.get(edge.source)]), t(label[cardTypes.get(edge.target)])),
+    }));
+  }, [edges, nodes, language]);
   const announce = useCallback((message, kind, area) => setLogs((old) => [...old, log(message, kind, area)].slice(-100)), []);
   const reportPreviewSignals = useCallback((id, signals) => {
     setPreviewSignals((previous) => {
@@ -116,6 +126,12 @@ function App({ project }) {
     for (const preview of previewSignals.values()) for (const id of preview) signals.add(id);
     return signals;
   }, [previewSignals, renderSignals]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.querySelector('meta[name="description"]')?.setAttribute('content',
+      t('Szerkessz és renderelj animált prezentációs videókat a VideoNodes vizuális munkaterén.'));
+  }, [language]);
 
   useEffect(() => {
     if (!toast) return;
@@ -148,12 +164,12 @@ function App({ project }) {
       const { onDisk, remembered } = await saveProject(snapshot, preview, project.previousStarterSnapshot);
       const latest = current.current;
       if (latest.name === state.name && latest.nodes === state.nodes && latest.edges === state.edges && latest.groups === state.groups && latest.wireStyle === state.wireStyle) setDirty(false);
-      setToast(onDisk ? 'Projekt mentve a backups mappába.' : 'Projekt mentve ebben a böngészőben.');
-      announce('A projekt mentése sikerült.', 'success');
-      if (!remembered) announce('A mentés elérhető a projektválasztóban. A böngésző nem tudta eltárolni az indítóprojektet.', 'info');
+      setToast(onDisk ? "Projekt mentve a backups mappába." : "Projekt mentve ebben a böngészőben.");
+      announce("A projekt mentése sikerült.", 'success');
+      if (!remembered) announce("A mentés elérhető a projektválasztóban. A böngésző nem tudta eltárolni az indítóprojektet.", 'info');
     } catch (error) {
-      setToast(error.message || 'A projekt mentése sikertelen.');
-      announce(`Mentési hiba · ${error.message || 'Ismeretlen hiba'}`, 'error');
+      setToast(error.uiMessage ?? (error.message || "A projekt mentése sikertelen."));
+      announce(message('Mentési hiba · {0}', error.uiMessage ?? message(error.message || 'Ismeretlen hiba')), 'error');
     } finally {
       saving.current = false;
       setIsSaving(false);
@@ -217,7 +233,7 @@ function App({ project }) {
     if (arranged !== nodes) {
       setNodes(arranged);
       setDirty(true);
-      announce(groups.length ? 'A csoportok és a kártyák elrendezve.' : 'A kártyák a pontrácshoz igazítva.', 'success');
+      announce(groups.length ? "A csoportok és a kártyák elrendezve." : "A kártyák a pontrácshoz igazítva.", 'success');
     }
     flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 });
   }
@@ -226,7 +242,7 @@ function App({ project }) {
     const next = wireStyle === 'orthogonal' ? 'bezier' : 'orthogonal';
     setWireStyle(next);
     setDirty(true);
-    announce(next === 'orthogonal' ? 'Derékszögű összekötések.' : 'Ívelt összekötések.', 'success');
+    announce(next === 'orthogonal' ? "Derékszögű összekötések." : "Ívelt összekötések.", 'success');
   }
 
   function toggleGroupSelection() {
@@ -272,14 +288,14 @@ function App({ project }) {
 
   function updateImage(id, image) {
     if (image && projectMediaSize(current.current.nodes, id) + image.src.length > maxProjectMediaData) {
-      throw new Error('A projekt médiafájljai túllépik a méretkorlátot.');
+      throw new Error("A projekt médiafájljai túllépik a méretkorlátot.");
     }
     updateNode(id, 'image', image);
   }
 
   function updateAudio(id, audio) {
     if (projectMediaSize(current.current.nodes, id) + audio.file.src.length > maxProjectMediaData) {
-      throw new Error('A hangfájl túllépi a projekt médiaméret-korlátját.');
+      throw new Error("A hangfájl túllépi a projekt médiaméret-korlátját.");
     }
     setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, ...audio } } : node));
     setDirty(true);
@@ -302,7 +318,7 @@ function App({ project }) {
   function deleteEdge(id) {
     setEdges((old) => old.filter((edge) => edge.id !== id));
     setDirty(true);
-    announce('Kapcsolat törölve.');
+    announce("Kapcsolat törölve.");
   }
 
   function deleteNode(id) {
@@ -313,12 +329,12 @@ function App({ project }) {
     setGroups((previous) => withoutGroupMembers(previous, new Set([id])));
     if (nodes.length <= 2) setGroupMode(false);
     setDirty(true);
-    announce(`Kártya törölve · ${label[node.type]}`);
+    announce(message('Kártya törölve · {0}', message(label[node.type])));
   }
 
   function addNode(type, dropPosition) {
     if (!Object.hasOwn(label, type)) return;
-    if (nodes.length >= 100) { setToast('Egy projektbe legfeljebb 100 kártya kerülhet.'); return; }
+    if (nodes.length >= 100) { setToast("Egy projektbe legfeljebb 100 kártya kerülhet."); return; }
     const box = canvas.current.getBoundingClientRect();
     const center = flow.screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     const width = cardWidths[type];
@@ -340,7 +356,7 @@ function App({ project }) {
       flow.setCenter(position.x + width / 2, position.y + cardHeights[type] / 2, { zoom: Math.max(0.22, zoom), duration: 320 });
     }
     setDirty(true);
-    announce(`Kártya hozzáadva · ${label[type]}`);
+    announce(message('Kártya hozzáadva · {0}', message(label[type])));
   }
 
   function selectNode(node) {
@@ -367,7 +383,7 @@ function App({ project }) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(serialize(name, nodes, edges, flow.getViewport(), wireStyle, groups), null, 2)], { type: 'application/json' }));
     saveFile(url, `${fileStem(name)}.present-fflow.json`);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    announce('A konfiguráció exportálva.', 'success');
+    announce("A konfiguráció exportálva.", 'success');
   }
 
   function loadProject(next, fitOptions) {
@@ -390,24 +406,24 @@ function App({ project }) {
   }
 
   function openExample() {
-    if (dirty && !window.confirm('A mintaprojekt megnyitása lecseréli a vászon mentetlen módosításait. Megnyitod a mintát?')) return;
+    if (dirty && !window.confirm(t("A mintaprojekt megnyitása lecseréli a vászon mentetlen módosításait. Megnyitod a mintát?"))) return;
     loadProject(makeExample(), starterFit);
-    announce('A mintaprojekt megnyitva.', 'success');
-    setToast('A mintaprojekt megnyitva.');
+    announce("A mintaprojekt megnyitva.", 'success');
+    setToast("A mintaprojekt megnyitva.");
   }
 
   function openPreviousStarter() {
-    if (dirty && !window.confirm('A régi mentés megnyitása lecseréli a vászon mentetlen módosításait. Megnyitod a régi mentést?')) return;
+    if (dirty && !window.confirm(t("A régi mentés megnyitása lecseréli a vászon mentetlen módosításait. Megnyitod a régi mentést?"))) return;
     loadProject(project.previousStarter, { padding: 0.14, maxZoom: 1 });
-    announce('A frissítés előtti vászon megnyitva.', 'success');
-    setToast('A régi mentés megnyitva.');
+    announce("A frissítés előtti vászon megnyitva.", 'success');
+    setToast("A régi mentés megnyitva.");
   }
 
   function loadImportedProject(next, fitOptions = { padding: 0.14, maxZoom: 1 }) {
-    if (dirty && !window.confirm('A betöltés lecseréli a jelenlegi vásznat. Betöltöd a projektet?')) return false;
+    if (dirty && !window.confirm(t("A betöltés lecseréli a jelenlegi vásznat. Betöltöd a projektet?"))) return false;
     loadProject(next, fitOptions);
-    announce(`Projekt betöltve · ${next.name}`, 'success');
-    setToast('Projekt betöltve.');
+    announce(message('Projekt betöltve · {0}', next.name), 'success');
+    setToast("Projekt betöltve.");
     return true;
   }
 
@@ -416,10 +432,10 @@ function App({ project }) {
     event.target.value = '';
     if (!file) return;
     try {
-      if (file.size > maxProjectMediaData + 1_000_000) throw new Error('A projektfájl túl nagy.');
+      if (file.size > maxProjectMediaData + 1_000_000) throw new Error("A projektfájl túl nagy.");
       loadImportedProject(readProject(JSON.parse(await file.text())));
     } catch (error) {
-      const message = error instanceof SyntaxError ? 'A fájl nem olvasható JSON-ként.' : error.message;
+      const message = error instanceof SyntaxError ? "A fájl nem olvasható JSON-ként." : (error.uiMessage ?? error.message);
       setToast(message);
       announce(message, 'error');
     }
@@ -434,10 +450,10 @@ function App({ project }) {
     const timeline = makeTimeline(inputs, settings, background, audio);
     const empty = inputs.findIndex(({ text }) => text && !text.text.trim());
     const missing = timeline.scenes.find(({ background }) => background && !usableBackground(background));
-    const problem = !renderer || (!timeline.frameCount && empty === -1) ? 'Köss szöveg-, háttér- vagy hangkártyát az FFmpeg renderkártyához.'
-      : empty !== -1 && (timeline.scenes.some(({ text }) => text) || !background) ? `A ${scenePort(empty).label} bemenetre kötött kártya szövege üres.`
-      : missing && inputs[missing.port].background ? `Tölts fel egy képet a ${scenePort(missing.port).label} saját Háttér kártyájára.`
-      : missing ? 'Tölts fel egy képet a renderkártyához csatlakoztatott Háttér kártyára.' : '';
+    const problem = !renderer || (!timeline.frameCount && empty === -1) ? "Köss szöveg-, háttér- vagy hangkártyát az FFmpeg renderkártyához."
+      : empty !== -1 && (timeline.scenes.some(({ text }) => text) || !background) ? message('A {0} bemenetre kötött kártya szövege üres.', scenePort(empty).labelMessage)
+      : missing && inputs[missing.port].background ? message('Tölts fel egy képet a {0} saját Háttér kártyájára.', scenePort(missing.port).labelMessage)
+      : missing ? "Tölts fel egy képet a renderkártyához csatlakoztatott Háttér kártyára." : '';
     if (problem) { announce(problem, 'error', 'FFmpeg'); setToast(problem); return; }
     busy.current = true;
     const signature = sceneSignature(id, state.nodes, state.edges);
@@ -447,13 +463,13 @@ function App({ project }) {
       setRendering({ id, progress, phase, signals, scenes: renderSceneProgress(timeline, prepared, encoded) });
     }
     report({ progress: 0, phase: 'FFmpeg betöltése' });
-    announce(`Renderelés elindult · ${container} / ${codec} · ${settings.resolution.replace('x', ' × ')} · ${settings.fps} fps · CRF ${settings.crf}`, 'info', 'FFmpeg');
+    announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps · CRF {4}', container, codec, settings.resolution.replace('x', ' × '), settings.fps, settings.crf), 'info', 'FFmpeg');
     try {
       const { renderVideo } = await import('./render');
       const blob = await renderVideo(timeline, settings, report);
       if (!sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges))) {
-        announce('A jelenet megváltozott a renderelés alatt. Indíts új renderelést.', 'info', 'FFmpeg');
-        setToast('A jelenet megváltozott. Indíts új renderelést.');
+        announce("A jelenet megváltozott a renderelés alatt. Indíts új renderelést.", 'info', 'FFmpeg');
+        setToast("A jelenet megváltozott. Indíts új renderelést.");
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -462,11 +478,13 @@ function App({ project }) {
       const previous = outputs[id];
       setOutputs((old) => ({ ...old, [id]: output }));
       if (previous) URL.revokeObjectURL(previous.url);
-      announce(`A videó elkészült · ${container} · ${(blob.size / 1024 / 1024).toFixed(2).replace('.', ',')} MB`, 'success', 'FFmpeg');
-      setToast('A videó elkészült.');
+      const sizeInMB = blob.size / 1024 ** 2;
+      announce(message('A videó elkészült · {0} · {1} MB', container,
+        () => formatNumber(sizeInMB, { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'success', 'FFmpeg');
+      setToast("A videó elkészült.");
     } catch (error) {
-      announce(`Renderelési hiba · ${error?.message ?? String(error)}`, 'error', 'FFmpeg');
-      setToast('A renderelés sikertelen. A részletek a konzolban láthatók.');
+      announce(message('Renderelési hiba · {0}', error?.uiMessage ?? message(error?.message ?? String(error))), 'error', 'FFmpeg');
+      setToast("A renderelés sikertelen. A részletek a konzolban láthatók.");
     } finally {
       busy.current = false;
       setRendering(null);
@@ -478,70 +496,70 @@ function App({ project }) {
   return <div className={`studio${fullView ? ' is-full-view' : ''}`}>
     <header className={`topbar${fullView ? ' compact-topbar' : ''}`}>
       {fullView ? <div className="compact-brand">
-        <strong className="brand-name">VideoNodes</strong><span aria-label={`Verzió ${version}`}>{version}</span>
+        <strong className="brand-name">VideoNodes</strong><span aria-label={t("Verzió {0}", version)}>{version}</span>
       </div> : <div className="brand">
         <img className="brand-mark" src={brandIcon} width={58} height={58} alt="" />
         <div>
           <strong className="brand-name">VideoNodes</strong>
-          <div className="brand-details"><span>Videó prezentáció készítő műhely</span><b>Verzió: {version}</b></div>
+          <div className="brand-details"><span>{t("Videó prezentáció készítő műhely")}</span><b>{t("Verzió:")} {version}</b></div>
         </div>
       </div>}
       <div className="header-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSearching(false); }}>
-        <Search size={16} /><input ref={searchInput} tabIndex={fullView ? -1 : undefined} aria-label="Kártyák keresése" placeholder="Keresés a vásznon…" value={query} onFocus={() => setSearching(true)} onChange={(event) => setQuery(event.target.value)}
+        <Search size={16} /><input ref={searchInput} tabIndex={fullView ? -1 : undefined} aria-label={t("Kártyák keresése")} placeholder={t("Keresés a vásznon…")} value={query} onFocus={() => setSearching(true)} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); searchInput.current.blur(); } if (event.key === 'Enter' && searchResults[0]) selectNode(searchResults[0]); }} /><kbd>Ctrl K</kbd>
-        {searching && <div className="search-results">{searchResults.length ? searchResults.map((node) => <button type="button" key={node.id} onClick={() => selectNode(node)}><NodeIcon type={node.type} /><span>{label[node.type]}{node.type === 'text' && <small>{node.data.text.split('\n')[0]}</small>}</span><ChevronRight size={15} /></button>) : <p>Nincs találat.</p>}</div>}
+        {searching && <div className="search-results">{searchResults.length ? searchResults.map((node) => <button type="button" key={node.id} onClick={() => selectNode(node)}><NodeIcon type={node.type} /><span>{t(label[node.type])}{node.type === 'text' && <small>{node.data.text.split('\n')[0]}</small>}</span><ChevronRight size={15} /></button>) : <p>{t("Nincs találat.")}</p>}</div>}
       </div>
-      {fullView ? <div className="compact-actions" role="group" aria-label="Teljes nézet eszközei">
-        <IconButton icon={PanelLeft} title="Kártyatár" aria-pressed={showSidebar} onClick={() => toggleTemporaryPanel('sidebar')} />
-        <IconButton icon={PanelRight} title="Tulajdonságpanel" aria-pressed={showInspector} onClick={() => toggleTemporaryPanel('inspector')} />
-        <IconButton icon={Terminal} title="Konzol" aria-pressed={showConsole} onClick={() => toggleTemporaryPanel('console')} />
-        <IconButton icon={Search} title="Keresés a vásznon" onClick={() => searchInput.current.focus()} />
-        <IconButton icon={Save} title={isSaving ? 'Mentés folyamatban' : 'Mentés'} disabled={isSaving} onClick={save} />
-        <IconButton icon={rendering ? Activity : Play} className="compact-render" title={rendering ? `Renderelés · ${Math.round(rendering.progress)}%` : 'Renderelés'} disabled={Boolean(rendering)} onClick={startRender} />
-        <IconButton icon={Minimize2} title="Vissza az alapnézetbe" ref={viewButton} onClick={() => changeView(false)} />
+      {fullView ? <div className="compact-actions" role="group" aria-label={t("Teljes nézet eszközei")}>
+        <IconButton icon={PanelLeft} title={t("Kártyatár")} aria-pressed={showSidebar} onClick={() => toggleTemporaryPanel('sidebar')} />
+        <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={showInspector} onClick={() => toggleTemporaryPanel('inspector')} />
+        <IconButton icon={Terminal} title={t("Konzol")} aria-pressed={showConsole} onClick={() => toggleTemporaryPanel('console')} />
+        <IconButton icon={Search} title={t("Keresés a vásznon")} onClick={() => searchInput.current.focus()} />
+        <IconButton icon={Save} title={isSaving ? t("Mentés folyamatban") : t("Mentés")} disabled={isSaving} onClick={save} />
+        <IconButton icon={rendering ? Activity : Play} className="compact-render" title={rendering ? t("Renderelés · {0}%", Math.round(rendering.progress)) : t("Renderelés")} disabled={Boolean(rendering)} onClick={startRender} />
+        <IconButton icon={Minimize2} title={t("Vissza az alapnézetbe")} ref={viewButton} onClick={() => changeView(false)} />
       </div> : <div className="top-actions">
-        <IconButton icon={Settings2} title="Tulajdonságok megjelenítése" aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
-        <button type="button" className="button save-button" disabled={isSaving} aria-label="Mentés" onClick={save}><Save size={15} /><span>{isSaving ? 'Mentés…' : 'Mentés'}</span></button>
+        <IconButton icon={Settings2} title={t("Tulajdonságok megjelenítése")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
+        <button type="button" className="button save-button" disabled={isSaving} aria-label={t("Mentés")} onClick={save}><Save size={15} /><span>{isSaving ? t("Mentés…") : t("Mentés")}</span></button>
         <button type="button" className="button primary" disabled={Boolean(rendering)} onClick={startRender}>
-          <Play size={14} fill="currentColor" /><span>{rendering ? `${Math.round(rendering.progress)}%` : 'Renderelés'}</span>
+          <Play size={14} fill="currentColor" /><span>{rendering ? `${Math.round(rendering.progress)}%` : t("Renderelés")}</span>
         </button>
       </div>}
     </header>
 
     <div className={`workbench${!fullView && showSidebar ? ' show-sidebar' : ''}${!fullView && showInspector ? ' show-inspector' : ''}`}>
-      {showSidebar && <aside className="sidebar" aria-label="Kártyatár">
-        <div className="sidebar-top"><LayoutGrid size={16} /><strong>Munkaterület</strong><IconButton icon={fullView ? X : PanelLeft} title="Oldalsáv elrejtése" onClick={() => fullView ? setTemporaryPanel(null) : setSidebar(false)} /></div>
-        <div className="project-nav"><Folder size={16} /><span>{name || project.name}</span><span className={`status-dot ${dirty ? 'dirty' : ''}`} title={dirty ? 'Módosítások várnak mentésre' : 'Mentve'} /></div>
-        <div className="sidebar-title"><span>KÁRTYATÁR</span><Grid3X3 size={13} /></div>
-        <div className="palette">{nodeKinds.map((type) => <button type="button" className="palette-item" key={type} draggable onDragStart={(event) => { event.dataTransfer.setData('application/present-fflow', type); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => addNode(type)} title={`${label[type]} hozzáadása`}>
-          <NodeIcon type={type} /><span className="palette-text"><strong>{label[type]}</strong><small>{descriptions[type]}</small></span><Plus className="palette-plus" size={15} />
+      {showSidebar && <aside className="sidebar" aria-label={t("Kártyatár")}>
+        <div className="sidebar-top"><LayoutGrid size={16} /><strong>{t("Munkaterület")}</strong><IconButton icon={fullView ? X : PanelLeft} title={t("Oldalsáv elrejtése")} onClick={() => fullView ? setTemporaryPanel(null) : setSidebar(false)} /></div>
+        <div className="project-nav"><Folder size={16} /><span>{name || project.name}</span><span className={`status-dot ${dirty ? 'dirty' : ''}`} title={dirty ? t("Módosítások várnak mentésre") : t("Mentve")} /></div>
+        <div className="sidebar-title"><span>{t("KÁRTYATÁR")}</span><Grid3X3 size={13} /></div>
+        <div className="palette">{nodeKinds.map((type) => <button type="button" className="palette-item" key={type} draggable onDragStart={(event) => { event.dataTransfer.setData('application/present-fflow', type); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => addNode(type)} title={t("{0} hozzáadása", t(label[type]))}>
+          <NodeIcon type={type} /><span className="palette-text"><strong>{t(label[type])}</strong><small>{t(descriptions[type])}</small></span><Plus className="palette-plus" size={15} />
         </button>)}</div>
         <div className="sidebar-bottom">
-          {fullView && <button type="button" disabled={Boolean(rendering)} onClick={() => { setTemporaryPanel(null); openExample(); }}><LayoutTemplate size={16} /> Mintaprojekt megnyitása</button>}
-          {project.previousStarter && <button type="button" disabled={Boolean(rendering)} onClick={openPreviousStarter}><History size={16} /> Régi mentés megnyitása</button>}
-          <button type="button" onClick={() => setGalleryOpen(true)} aria-haspopup="dialog"><ArrowUpFromLine size={16} /> Projekt importálása</button>
-          <button type="button" onClick={exportProject}><ArrowDownToLine size={16} /> Projekt exportálása</button>
-          <button type="button" onClick={() => help.current.showModal()}><CircleHelp size={16} /> Súgó</button>
+          {fullView && <button type="button" disabled={Boolean(rendering)} onClick={() => { setTemporaryPanel(null); openExample(); }}><LayoutTemplate size={16} /> {t("Mintaprojekt megnyitása")}</button>}
+          {project.previousStarter && <button type="button" disabled={Boolean(rendering)} onClick={openPreviousStarter}><History size={16} /> {t("Régi mentés megnyitása")}</button>}
+          <button type="button" onClick={() => setGalleryOpen(true)} aria-haspopup="dialog"><ArrowUpFromLine size={16} /> {t("Projekt importálása")}</button>
+          <button type="button" onClick={exportProject}><ArrowDownToLine size={16} /> {t("Projekt exportálása")}</button>
+          <button type="button" onClick={() => help.current.showModal()}><CircleHelp size={16} /> {t("Súgó")}</button>
         </div>
       </aside>}
 
-      <main className="editor" aria-label="Videófolyamat szerkesztője">
+      <main className="editor" aria-label={t("Videófolyamat szerkesztője")}>
         {!fullView && <div className="editor-bar">
-          <div className="editor-title">{!sidebar && <IconButton icon={PanelLeft} title="Oldalsáv megjelenítése" onClick={() => setSidebar(true)} />}<span className="editor-icon"><Layers3 size={15} /></span><h1>Folyamat</h1><span className="editor-breadcrumb"><ChevronRight size={14} />{name || project.name}</span></div>
+          <div className="editor-title">{!sidebar && <IconButton icon={PanelLeft} title={t("Oldalsáv megjelenítése")} onClick={() => setSidebar(true)} />}<span className="editor-icon"><Layers3 size={15} /></span><h1>{t("Folyamat")}</h1><span className="editor-breadcrumb"><ChevronRight size={14} />{name || project.name}</span></div>
           <div className="editor-view-actions">
-            <button type="button" className="button" ref={viewButton} onClick={() => changeView(true)}><Maximize2 size={14} /> Teljes nézet</button>
-            <button type="button" className="button" aria-pressed={allPanelsOpen} onClick={togglePanels}><PanelsTopLeft size={14} /> Bővített nézetek</button>
-            <button type="button" className="button sample-button" aria-label="Mintaprojekt megnyitása" title="Mintaprojekt megnyitása" disabled={Boolean(rendering)} onClick={openExample}><LayoutTemplate size={14} /> Minta</button>
+            <button type="button" className="button" ref={viewButton} onClick={() => changeView(true)}><Maximize2 size={14} /> {t("Teljes nézet")}</button>
+            <button type="button" className="button" aria-pressed={allPanelsOpen} onClick={togglePanels}><PanelsTopLeft size={14} /> {t("Bővített nézetek")}</button>
+            <button type="button" className="button sample-button" aria-label={t("Mintaprojekt megnyitása")} title={t("Mintaprojekt megnyitása")} disabled={Boolean(rendering)} onClick={openExample}><LayoutTemplate size={14} /> {t("Minta")}</button>
           </div>
-          <span className="graph-count">{nodes.length} kártya <span>·</span> {edges.length} kapcsolat</span>
-          <IconButton icon={PanelRight} title="Tulajdonságpanel" aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
+          <span className="graph-count">{countLabel(nodes.length, '{0} kártya', '{0} kártya (többes)')} <span>·</span> {countLabel(edges.length, '{0} kapcsolat', '{0} kapcsolat (többes)')}</span>
+          <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
         </div>}
 
         <div className="flow-canvas" ref={canvas} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/present-fflow')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
           <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
             editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor }}>
-            <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
+            <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               fitView={!project.viewport} fitViewOptions={project.saved ? { padding: 0.12, maxZoom: 1 } : starterFit} defaultViewport={project.viewport}
               minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false} deleteKeyCode={menuGroup ? null : ['Backspace', 'Delete']}
               zoomOnDoubleClick={false} onMove={(_, viewport) => setZoom(viewport.zoom)} onInit={(instance) => setZoom(instance.getZoom())}
@@ -551,85 +569,98 @@ function App({ project }) {
               onNodesChange={handleNodesChange}
               onEdgesChange={(changes) => { if (changes.some(({ type }) => type === 'remove')) setDirty(true); changeEdges(changes); }}
               isValidConnection={(connection) => canConnect(connection, nodes, edges)}
-              onConnect={(connection) => { setEdges((old) => canConnect(connection, nodes, old) ? addEdge({ ...connection, type: edgeType }, old) : old); setDirty(true); announce('Kapcsolat létrehozva.'); }}
-              ariaLabelConfig={{ 'node.a11yDescription.default': 'Enter a kártya kijelöléséhez. Delete a törléséhez.', 'edge.a11yDescription.default': 'Enter a kapcsolat kijelöléséhez. Delete a törléséhez.' }}>
+              onConnect={(connection) => { setEdges((old) => canConnect(connection, nodes, old) ? addEdge({ ...connection, type: edgeType }, old) : old); setDirty(true); announce("Kapcsolat létrehozva."); }}
+              ariaLabelConfig={{
+                'node.a11yDescription.default': t('Enter a kártya kijelöléséhez. Delete a törléséhez.'),
+                'node.a11yDescription.keyboardDisabled': t('A kártya kiválasztásához nyomd meg az Entert vagy a szóközt. A nyílbillentyűkkel mozgathatod, a Delete billentyűvel törölheted. Az Esc megszakítja a műveletet.'),
+                'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
+                  t('Kijelölt kártya elmozdítva {0}. Új pozíció: x: {1}, y: {2}.', t(moveDirections[direction] ?? direction), x, y),
+                'edge.a11yDescription.default': t('Enter a kapcsolat kijelöléséhez. Delete a törléséhez.'),
+                'minimap.ariaLabel': t('Vászon térképe'),
+                'handle.ariaLabel': t('Csatlakozó'),
+              }}>
               <Background gap={canvasGrid} size={canvasDot} offset={canvasDot / 2 - canvasGrid / 2} color="#f0f2f9b3" />
               <CardGroupOverlay groups={groups} nodes={nodes} flow={flow} onMove={moveGroup} selecting={groupMode}
                 onOpen={(id, anchor) => setGroupMenu({ id, anchor })} />
-              {nodes.length > 0 && <MiniMap position="bottom-right" ariaLabel="Vászon térképe" nodeColor={(node) => node.type === 'video' ? '#829cc2' : '#929aa4'} nodeBorderRadius={6} maskColor="rgba(18,20,23,.53)" pannable zoomable />}
+              {nodes.length > 0 && <MiniMap position="bottom-right" ariaLabel={t("Vászon térképe")} nodeColor={(node) => node.type === 'video' ? '#829cc2' : '#929aa4'} nodeBorderRadius={6} maskColor="rgba(18,20,23,.53)" pannable zoomable />}
             </ReactFlow>
           </GraphContext.Provider>
-          {nodes.length === 0 && <div className="empty-graph"><Layers3 size={23} /><strong>A vászon üres</strong><span>Adj hozzá egy kártyát a kártyatárból.</span><button className="button" type="button" onClick={() => addNode('text')}><Plus size={15} /> Szövegkártya</button></div>}
+          {nodes.length === 0 && <div className="empty-graph"><Layers3 size={23} /><strong>{t("A vászon üres")}</strong><span>{t("Adj hozzá egy kártyát a kártyatárból.")}</span><button className="button" type="button" onClick={() => addNode('text')}><Plus size={15} /> {t("Szövegkártya")}</button></div>}
           <div className="viewport-controls">
-            <IconButton icon={Minus} title="Kicsinyítés" onClick={() => flow.zoomOut({ duration: 160 })} />
-            <button type="button" className="zoom-value" title="Nagyítás visszaállítása" onClick={() => flow.zoomTo(1, { duration: 160 })}>{Math.round(zoom * 100)}%</button>
-            <IconButton icon={Plus} title="Nagyítás" onClick={() => flow.zoomIn({ duration: 160 })} />
-            <IconButton icon={Focus} className="fit-canvas" title="Minden kártya a nézetbe" onClick={() => flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 })} />
-            <div className="canvas-arrangement" role="group" aria-label="Vászon rendezése">
-              <IconButton icon={AlignHorizontalDistributeCenter} title="Kártyák automatikus elrendezése" disabled={!nodes.length} onClick={arrangeWorkspace} />
-              <IconButton icon={CornerDownRight} title="Derékszögű összekötések" aria-pressed={wireStyle === 'orthogonal'} onClick={toggleWireStyle} />
-              <IconButton icon={Group} title="Kártyák csoportosítása" disabled={nodes.length < 2} aria-pressed={groupMode} onClick={toggleGroupSelection} />
+            <IconButton icon={Minus} title={t("Kicsinyítés")} onClick={() => flow.zoomOut({ duration: 160 })} />
+            <button type="button" className="zoom-value" title={t("Nagyítás visszaállítása")} onClick={() => flow.zoomTo(1, { duration: 160 })}>{Math.round(zoom * 100)}%</button>
+            <IconButton icon={Plus} title={t("Nagyítás")} onClick={() => flow.zoomIn({ duration: 160 })} />
+            <IconButton icon={Focus} className="fit-canvas" title={t("Minden kártya a nézetbe")} onClick={() => flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 })} />
+            <div className="canvas-arrangement" role="group" aria-label={t("Vászon rendezése")}>
+              <IconButton icon={AlignHorizontalDistributeCenter} title={t("Kártyák automatikus elrendezése")} disabled={!nodes.length} onClick={arrangeWorkspace} />
+              <IconButton icon={CornerDownRight} title={t("Derékszögű összekötések")} aria-pressed={wireStyle === 'orthogonal'} onClick={toggleWireStyle} />
+              <IconButton icon={Group} title={t("Kártyák csoportosítása")} disabled={nodes.length < 2} aria-pressed={groupMode} onClick={toggleGroupSelection} />
             </div>
           </div>
-          {groupMode && <div className="group-selection-hint" role="status">Húzz kijelölőkeretet legalább két kártya köré. <kbd>Esc</kbd> a kilépéshez.</div>}
-          {toast && <div className="toast" role="status">{toast}<IconButton icon={X} title="Értesítés bezárása" onClick={() => setToast('')} /></div>}
+          {groupMode && <div className="group-selection-hint" role="status">{t("Húzz kijelölőkeretet legalább két kártya köré.")} <kbd>Esc</kbd> {t("a kilépéshez.")}</div>}
+          {toast && <div className="toast" role="status">{t(toast)}<IconButton icon={X} title={t('Értesítés bezárása')} onClick={() => setToast('')} /></div>}
         </div>
 
-        {showConsole && <section className={`console${consoleExpanded ? '' : ' collapsed'}`} aria-label="Konzol">
+        {showConsole && <section className={`console${consoleExpanded ? '' : ' collapsed'}`} aria-label={t("Konzol")}>
           <div className="console-bar">
-            <IconButton icon={fullView ? X : consoleOpen ? ChevronDown : ChevronRight} title={fullView ? 'Konzol bezárása' : consoleOpen ? 'Konzol összecsukása' : 'Konzol megnyitása'}
+            <IconButton icon={fullView ? X : consoleOpen ? ChevronDown : ChevronRight} title={fullView ? t("Konzol bezárása") : consoleOpen ? t("Konzol összecsukása") : t("Konzol megnyitása")}
               aria-expanded={consoleExpanded} onClick={() => fullView ? setTemporaryPanel(null) : setConsoleOpen(!consoleOpen)} />
-            <button type="button" className={consoleTab === 'Konzol' ? 'active' : ''} onClick={() => { setConsoleTab('Konzol'); if (!fullView) setConsoleOpen(true); }}><Terminal size={15} /> Konzol <span className="log-count">{logs.length}</span></button>
-            <button type="button" className={consoleTab === 'Renderelés' ? 'active' : ''} onClick={() => { setConsoleTab('Renderelés'); if (!fullView) setConsoleOpen(true); }}><Activity size={15} /> Renderelés</button>
+            <button type="button" className={consoleTab === 'console' ? 'active' : ''} onClick={() => { setConsoleTab('console'); if (!fullView) setConsoleOpen(true); }}><Terminal size={15} /> {t("Konzol")} <span className="log-count">{logs.length}</span></button>
+            <button type="button" className={consoleTab === 'render' ? 'active' : ''} onClick={() => { setConsoleTab('render'); if (!fullView) setConsoleOpen(true); }}><Activity size={15} /> {t("Renderelés")}</button>
             <span className="console-spacer" />
-            {overallProgress !== undefined && <span className="console-percent" title="Teljes renderelés">{Math.round(overallProgress)}%</span>}
-            <IconButton icon={Trash2} size={14} title="Napló ürítése" onClick={() => setLogs([])} />
+            {overallProgress !== undefined && <span className="console-percent" title={t("Teljes renderelés")}>{Math.round(overallProgress)}%</span>}
+            <IconButton icon={Trash2} size={14} title={t("Napló ürítése")} onClick={() => setLogs([])} />
           </div>
-          {consoleExpanded && <div className="console-content" role="log" aria-label="Eseménynapló">
-            {[...shownLogs].reverse().map((entry) => <div className={`log-row ${entry.kind}`} key={entry.id}><span className="log-indicator" /><time>{entry.at}</time><span className="log-area">{entry.area}</span><span>{entry.message}</span></div>)}
-            {shownLogs.length === 0 && <div className="console-empty">Még nincs bejegyzés.</div>}
+          {consoleExpanded && <div className="console-content" role="log" aria-label={t("Eseménynapló")}>
+            {[...shownLogs].reverse().map((entry) => <div className={`log-row ${entry.kind}`} key={entry.id}><span className="log-indicator" /><time>{formatDate(entry.at, timeOptions)}</time><span className="log-area">{t(entry.area)}</span><span>{t(entry.message)}</span></div>)}
+            {shownLogs.length === 0 && <div className="console-empty">{t("Még nincs bejegyzés.")}</div>}
           </div>}
-          {overallProgress !== undefined && <div className="render-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overallProgress)} aria-label="Teljes renderelés"><span style={{ width: `${overallProgress}%` }} /></div>}
+          {overallProgress !== undefined && <div className="render-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overallProgress)} aria-label={t("Teljes renderelés")}><span style={{ width: `${overallProgress}%` }} /></div>}
         </section>}
       </main>
 
-      {showInspector && <aside className="inspector" aria-label="Tulajdonságok">
-        <header className="inspector-header"><Settings2 size={17} /><h2>Tulajdonságok</h2><IconButton icon={X} title="Tulajdonságpanel bezárása" onClick={() => fullView ? setTemporaryPanel(null) : setInspector(false)} /></header>
-        <details open><summary><Folder size={15} /> Projekt <ChevronDown size={14} /></summary><div className="detail-body">
-          <label className="field">Projekt neve<input className="name-input" value={name} maxLength={64} onChange={(event) => { setName(event.target.value); setDirty(true); }} onBlur={() => setName((old) => old.trim() || project.name)} /></label>
-          <div className="detail-row"><span>Állapot</span><span><span className={`status-dot ${dirty ? 'dirty' : ''}`} />{dirty ? 'Mentésre vár' : 'Mentve'}</span></div>
+      {showInspector && <aside className="inspector" aria-label={t("Tulajdonságok")}>
+        <header className="inspector-header"><Settings2 size={17} /><h2>{t("Tulajdonságok")}</h2><IconButton icon={X} title={t("Tulajdonságpanel bezárása")} onClick={() => fullView ? setTemporaryPanel(null) : setInspector(false)} /></header>
+        <details open><summary><Folder size={15} /> {t("Projekt")} <ChevronDown size={14} /></summary><div className="detail-body">
+          <label className="field">{t("Projekt neve")}<input className="name-input" value={name} maxLength={64} onChange={(event) => { setName(event.target.value); setDirty(true); }} onBlur={() => setName((old) => old.trim() || project.name)} /></label>
+          <div className="detail-row"><span>{t("Állapot")}</span><span><span className={`status-dot ${dirty ? 'dirty' : ''}`} />{dirty ? t("Mentésre vár") : t("Mentve")}</span></div>
         </div></details>
-        <details open><summary><Layers3 size={15} /> Kijelölés <ChevronDown size={14} /></summary><div className="detail-body">
-          {selected ? <><div className="selected-node"><NodeIcon type={selected.type} /><strong>{label[selected.type]}</strong></div>
+        <details open><summary><Layers3 size={15} /> {t("Kijelölés")} <ChevronDown size={14} /></summary><div className="detail-body">
+          {selected ? <><div className="selected-node"><NodeIcon type={selected.type} /><strong>{t(label[selected.type])}</strong></div>
             {selected.type === 'text' && Object.entries(captionPhases).map(([phase, { label, effects }]) =>
-              <div className="detail-row" key={phase}><span>{label}</span><span>{effects[phaseFor(selected.data, phase).effect]}</span></div>)}
-            {selected.type === 'transition' && <div className="detail-row"><span>Váltási effekt</span><span>{transitionEffects[selected.data.effect]}</span></div>}
-            {selected.type === 'render' && <div className="detail-row"><span>Felbontás</span><span>{resolutions[selected.data.resolution].label}</span></div>}
-            <button className="detail-delete" type="button" onClick={() => deleteNode(selected.id)}><Trash2 size={14} /> Kártya törlése</button></>
-            : selectedEdge ? <><div className="detail-row">Kijelölt kapcsolat</div><button className="detail-delete" type="button" onClick={() => deleteEdge(selectedEdge.id)}><Trash2 size={14} /> Kapcsolat törlése</button></>
-              : <p className="detail-empty">Jelölj ki egy kártyát vagy kapcsolatot a vásznon.</p>}
+              <div className="detail-row" key={phase}><span>{t(label)}</span><span>{t(effects[phaseFor(selected.data, phase).effect])}</span></div>)}
+            {selected.type === 'transition' && <div className="detail-row"><span>{t("Váltási effekt")}</span><span>{t(transitionEffects[selected.data.effect])}</span></div>}
+            {selected.type === 'render' && <div className="detail-row"><span>{t("Felbontás")}</span><span>{t(resolutions[selected.data.resolution].label)}</span></div>}
+            <button className="detail-delete" type="button" onClick={() => deleteNode(selected.id)}><Trash2 size={14} /> {t("Kártya törlése")}</button></>
+            : selectedEdge ? <><div className="detail-row">{t("Kijelölt kapcsolat")}</div><button className="detail-delete" type="button" onClick={() => deleteEdge(selectedEdge.id)}><Trash2 size={14} /> {t("Kapcsolat törlése")}</button></>
+              : <p className="detail-empty">{t("Jelölj ki egy kártyát vagy kapcsolatot a vásznon.")}</p>}
         </div></details>
-        <details open><summary><FileVideo size={15} /> Renderelés <ChevronDown size={14} /></summary><div className="detail-body">
-          <div className="detail-row"><span>Motor</span><span>FFmpeg</span></div>
-          <div className="detail-row"><span>Kimenet</span><span>{renderFormat.container} · {renderFormat.codec}</span></div>
-          <div className="detail-row"><span>Állapot</span><span>{rendering?.phase ?? (result ? 'Elkészült' : 'Készen áll')}</span></div>
-          {result && <button className="detail-delete" type="button" onClick={() => download(result)}><ArrowDownToLine size={14} /> {formats[result.format].container} letöltése</button>}
+        <details open><summary><FileVideo size={15} /> {t("Renderelés")} <ChevronDown size={14} /></summary><div className="detail-body">
+          <div className="detail-row"><span>{t("Motor")}</span><span>FFmpeg</span></div>
+          <div className="detail-row"><span>{t("Kimenet")}</span><span>{renderFormat.container} · {renderFormat.codec}</span></div>
+          <div className="detail-row"><span>{t("Állapot")}</span><span>{t(rendering?.phase ?? (result ? 'Elkészült' : 'Készen áll'))}</span></div>
+          {result && <button className="detail-delete" type="button" onClick={() => download(result)}><ArrowDownToLine size={14} /> {t('{0} letöltése', formats[result.format].container)}</button>}
         </div></details>
-        <div className="inspector-bottom"><button type="button" onClick={() => help.current.showModal()}><Command size={14} /> Billentyűparancsok</button></div>
+        <details open><summary><Settings size={15} /> {t('Rendszerbeállítások')} <ChevronDown size={14} /></summary><div className="detail-body">
+          <label className="field">{t('Nyelv')}<Select value={language} onChange={(event) => setLanguage(event.target.value)}>
+            {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+          </Select></label>
+        </div></details>
+        <div className="inspector-bottom"><button type="button" onClick={() => help.current.showModal()}><Command size={14} /> {t("Billentyűparancsok")}</button></div>
       </aside>}
     </div>
 
-    {!fullView && <footer className="statusbar"><span><span className={`status-dot ${rendering ? 'working' : ''}`} />{rendering ? rendering.phase : 'Munkatér kész'}</span><span><Activity size={13} /> FFmpeg <span className="status-sep" /> {dirty ? 'Nincs mentve' : <><Check size={13} /> Projekt mentve</>}</span></footer>}
+    {!fullView && <footer className="statusbar"><span><span className={`status-dot ${rendering ? 'working' : ''}`} />{t(rendering?.phase ?? 'Munkatér kész')}</span><span><Activity size={13} /> FFmpeg <span className="status-sep" /> {dirty ? t("Nincs mentve") : <><Check size={13} /> {t("Projekt mentve")}</>}</span></footer>}
     <input hidden ref={importInput} type="file" accept=".json,application/json" onChange={importProject} />
     {galleryOpen && <BackupGallery onSelect={(next, entry) => loadImportedProject(next, entry.source === 'starter' ? starterFit : undefined)}
       onImportFile={() => importInput.current.click()} onClose={() => setGalleryOpen(false)} />}
     {menuGroup && <CardGroupDialog key={menuGroup.id} group={menuGroup} anchor={groupMenu.anchor} onClose={() => setGroupMenu(null)}
       onApply={updateGroup} onDissolve={dissolveGroup} />}
-    <dialog ref={help} className="help-dialog"><header><h2>A munkatér használata</h2><IconButton icon={X} title="Súgó bezárása" onClick={() => help.current.close()} /></header>
-      <p>A kártyát a fejlécével mozgathatod, a jobb alsó sarkát húzva méretezheted. A vezeték középső pontjára kattintva megjelenik a Törlés gomb.</p>
-      <p>Csoportosításhoz kattints a vászon alján a csoportosítás ikonjára, és húzz egy kijelölőkeretet. A keretet a Shift billentyűvel is megrajzolhatod, majd az ikonnal csoportosíthatod a kijelölt kártyákat. A csoportot a fejlécénél fogva mozgathatod.</p>
-      <p>A Szöveg kártyákat a Jelenet bemenetekre, az Átmenet kártyákat a jelenetek közötti, jobb oldali bemenetekre kösd. A jelenetek sorszám szerint követik egymást. A Háttér bemenet az egész videóhoz ad hátteret. Szabad Háttér bemenetnél a videó háttere fekete.</p>
-      <dl><dt>Projekt mentése</dt><dd><kbd>Ctrl</kbd> + <kbd>S</kbd></dd><dt>Keresés</dt><dd><kbd>Ctrl</kbd> + <kbd>K</kbd></dd><dt>Kijelölés törlése</dt><dd><kbd>Delete</kbd></dd><dt>Nagyítás</dt><dd>Egérgörgő</dd></dl>
+    <dialog ref={help} className="help-dialog"><header><h2>{t("A munkatér használata")}</h2><IconButton icon={X} title={t("Súgó bezárása")} onClick={() => help.current.close()} /></header>
+      <p>{t("A kártyát a fejlécével mozgathatod, a jobb alsó sarkát húzva méretezheted. A vezeték középső pontjára kattintva megjelenik a Törlés gomb.")}</p>
+      <p>{t("Csoportosításhoz kattints a vászon alján a csoportosítás ikonjára, és húzz egy kijelölőkeretet. A keretet a Shift billentyűvel is megrajzolhatod, majd az ikonnal csoportosíthatod a kijelölt kártyákat. A csoportot a fejlécénél fogva mozgathatod.")}</p>
+      <p>{t("A Szöveg kártyákat a Jelenet bemenetekre, az Átmenet kártyákat a jelenetek közötti, jobb oldali bemenetekre kösd. A jelenetek sorszám szerint követik egymást. A Háttér bemenet az egész videóhoz ad hátteret. Szabad Háttér bemenetnél a videó háttere fekete.")}</p>
+      <dl><dt>{t("Projekt mentése")}</dt><dd><kbd>Ctrl</kbd> + <kbd>S</kbd></dd><dt>{t("Keresés")}</dt><dd><kbd>Ctrl</kbd> + <kbd>K</kbd></dd><dt>{t("Kijelölés törlése")}</dt><dd><kbd>Delete</kbd></dd><dt>{t("Nagyítás")}</dt><dd>{t("Egérgörgő")}</dd></dl>
     </dialog>
   </div>;
 }

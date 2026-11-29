@@ -1,3 +1,5 @@
+import { locale, t } from './i18n.js';
+
 export const groupColors = {
   ice: ['Jégkék', '#8fbce9'],
   teal: ['Türkiz', '#59b9bd'],
@@ -20,12 +22,12 @@ export const maxGroupOpacity = 36;
 export const maxGroupNameLength = 64;
 
 export function nextGroupName(groups) {
-  const names = new Set(groups.map(({ name }) => name.toLocaleLowerCase('hu')));
+  const names = new Set(groups.map(({ name }) => name.toLocaleLowerCase(locale())));
   let number = 1;
   let name;
   do {
-    name = `Csoport ${String(number++).padStart(2, '0')}`;
-  } while (names.has(name.toLocaleLowerCase('hu')));
+    name = t('Csoport {0}', String(number++).padStart(2, '0'));
+  } while (names.has(name.toLocaleLowerCase(locale())));
   return name;
 }
 

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { gradientLabPatterns } from './gradient-lab-presets';
 
 export const backgroundPatterns = Object.fromEntries(gradientLabPatterns.map((pattern) => [pattern.id, pattern]));
@@ -6,7 +7,7 @@ export const backgroundPattern = (value) => Object.hasOwn(backgroundPatterns, va
 const backgroundStyle = (template, value) => template.styles.find(({ id }) => id === value?.style);
 export function backgroundPatternLabel(value) {
   const template = backgroundPattern(value);
-  return backgroundStyle(template, value)?.label ?? template.label;
+  return t(backgroundStyle(template, value)?.label ?? template.label);
 }
 
 const color = (value, initial) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : initial;

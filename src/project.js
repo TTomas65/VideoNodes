@@ -7,6 +7,7 @@ import { maxCaptionLength, readCaptionAlignments, readPlacement, readTextRuns } 
 import { readCaptionFont } from './caption-fonts';
 import { captionDuration, entranceEffects, maxPhaseSeconds, readCaptionPhase, readMotionTuning } from './caption-motion';
 import { readCardGroups } from './card-groups';
+import { message, t } from './i18n.js';
 import starter from '../backups/starter.json';
 
 export const resolutions = {
@@ -39,7 +40,7 @@ const firstSceneCount = 4;
 const legacySceneCount = 10;
 function numberedPort(prefix, label, index) {
   const number = String(index + 1).padStart(2, '0');
-  return { id: `${prefix}-${number}`, label: `${label} ${number}` };
+  return { id: `${prefix}-${number}`, label: t(label) + ' ' + number, labelMessage: message('{0} {1}', message(label), number) };
 }
 export const scenePort = (index) => numberedPort('scene', 'Jelenet', index);
 export const transitionPort = (index) => numberedPort('transition', 'Átmenet', index);
@@ -66,7 +67,7 @@ export const defaults = {
 };
 
 export function readTextSettings(data = {}) {
-  const text = typeof data.text === 'string' ? data.text.slice(0, maxCaptionLength) : defaults.text.text;
+  const text = typeof data.text === 'string' ? data.text.slice(0, maxCaptionLength) : t(defaults.text.text);
   const runs = readTextRuns(data.runs, text.length);
   const alignments = readCaptionAlignments(data.alignments, text.split('\n').length);
   const placement = readPlacement(data.placement);
@@ -89,11 +90,18 @@ export function readTextSettings(data = {}) {
 }
 
 export const makeNode = (type, position, id = crypto.randomUUID()) => ({
-  id, type, position, data: { ...defaults[type] }, dragHandle: '.node-header',
+  id, type, position, data: { ...defaults[type], ...(type === 'text' && { text: t(defaults.text.text) }) }, dragHandle: '.node-header',
   width: cardWidths[type],
 });
 
-export const makeExample = () => readProject(starter);
+export function makeExample() {
+  const project = readProject(starter);
+  project.name = t(project.name);
+  for (const node of project.nodes) {
+    if (node.type === 'text') node.data.text = t(node.data.text);
+  }
+  return project;
+}
 
 export function isLegacyExample(project) {
   if (project?.name !== starter.name || project.nodes.length !== 3 || project.edges.length !== 2 || project.groups?.length) return false;
@@ -312,7 +320,8 @@ export function readProject(value) {
     x: range(value.viewport.x, -150000, 150000, 0), y: range(value.viewport.y, -150000, 150000, 0),
     zoom: range(value.viewport.zoom, 0.22, 2, 1),
   } : undefined;
-  return { name: typeof value.name === 'string' ? value.name.trim().slice(0, 64) || starter.name : starter.name, nodes, edges, viewport,
+  const name = typeof value.name === 'string' ? value.name.trim().slice(0, 64) : '';
+  return { name: name || t(starter.name), nodes, edges, viewport,
     groups: readCardGroups(value.groups, ids),
     wireStyle: value.wireStyle === 'orthogonal' ? 'orthogonal' : 'bezier' };
 }

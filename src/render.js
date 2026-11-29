@@ -4,6 +4,7 @@ import { formats, resolutions } from './project';
 import { backgroundImageSources, loadImage, movingBackground } from './background';
 import { captionFrameRanges } from './timeline';
 import { loadCaptionFonts } from './caption-fonts';
+import { localizedError, message } from './i18n.js';
 
 const ffmpeg = new FFmpeg();
 
@@ -136,7 +137,7 @@ async function renderPicture(timeline, settings, report) {
   await loadEngine();
   const captureFrames = Math.max(...frameRanges.map(({ end }) => end));
   const frames = [];
-  const encoding = `${container} kódolása`;
+  const encoding = message('{0} kódolása', container);
   let inputMount;
   let mounted = false;
   let encoded = 0;
@@ -173,7 +174,7 @@ async function renderPicture(timeline, settings, report) {
       ffmpeg.terminate();
       throw error;
     });
-    if (result !== 0) throw new Error(`Az FFmpeg nem tudta elkészíteni a(z) ${container} fájlt.`);
+    if (result !== 0) throw localizedError('Az FFmpeg nem tudta elkészíteni a(z) {0} fájlt.', container);
     return new Blob([await ffmpeg.readFile(outputFile)], { type: mime });
   } finally {
     ffmpeg.off('progress', progress);

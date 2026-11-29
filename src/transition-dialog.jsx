@@ -1,3 +1,4 @@
+import { formatNumber, t, useLanguage } from './i18n';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, RotateCcw, Settings2, Shuffle, X } from 'lucide-react';
@@ -9,7 +10,7 @@ import { PlaybackButtons, usePlayback } from './playback';
 import { RangeInput } from './range-input';
 import { curveField, drawTransition, maxTransitionSeconds, transitionEffects, transitionFields, transitionOptions } from './transitions';
 
-const seconds = (value) => value.toLocaleString('hu-HU', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const seconds = (value) => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 const hold = 0.6;
 
 function previewClip(id, nodes, edges) {
@@ -42,7 +43,8 @@ function previewClip(id, nodes, edges) {
 function TransitionPreviewDialog({ id, data, nodes, edges, onClose }) {
   const dialog = useRef(null);
   const title = useId();
-  const clip = useMemo(() => previewClip(id, nodes, edges), [id, nodes, edges]);
+  const language = useLanguage();
+  const clip = useMemo(() => previewClip(id, nodes, edges), [id, nodes, edges, language]);
   const sample = useMemo(() => clip ? null : ['A', 'B'].map((letter) => makeSample(864, letter)), [clip]);
   const duration = clip?.duration ?? data.seconds + 2 * hold;
   const playback = usePlayback(duration, false, true);
@@ -52,19 +54,19 @@ function TransitionPreviewDialog({ id, data, nodes, edges, onClose }) {
   return createPortal(<dialog ref={dialog} className="text-preview-dialog transition-preview-dialog" aria-labelledby={title}
     onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header>
-      <Eye size={17} /><h2 id={title}>Átmenet előnézete</h2>
-      <button type="button" className="icon-button" aria-label="Előnézet bezárása" onClick={() => dialog.current.close()}><X size={17} /></button>
+      <Eye size={17} /><h2 id={title}>{t("Átmenet előnézete")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Előnézet bezárása")} onClick={() => dialog.current.close()}><X size={17} /></button>
     </header>
       <div className="text-preview-stage">{clip
-        ? <Preview timeline={clip.timeline} settings={clip.settings} time={clip.start + playback.time} size={960} label="Jelenetváltás előnézete" />
+        ? <Preview timeline={clip.timeline} settings={clip.settings} time={clip.start + playback.time} size={960} label={t("Jelenetváltás előnézete")} />
         : <TransitionSample frames={sample} effect={data.effect} options={data.tuning?.[data.effect]}
-          progress={Math.max(0, Math.min(1, (playback.time - hold) / data.seconds))} label="Váltási minta A és B között" />}
+          progress={Math.max(0, Math.min(1, (playback.time - hold) / data.seconds))} label={t("Váltási minta A és B között")} />}
       </div>
       <footer className="transition-preview-footer">
         <PlaybackButtons playback={playback} />
-        <RangeInput min={0} max={duration} step="0.001" aria-label="Jelenet-előnézet pozíciója" value={playback.time}
+        <RangeInput min={0} max={duration} step="0.001" aria-label={t("Jelenet-előnézet pozíciója")} value={playback.time}
           onChange={(event) => { playback.setPlaying(false); playback.seek(Number(event.target.value)); }} />
-        <span className="transition-time">{seconds(playback.time)} / {seconds(duration)} mp</span>
+        <span className="transition-time">{seconds(playback.time)} / {seconds(duration)} {t("mp")}</span>
         <span className="transition-preview-label">{clip?.label ?? 'A → B minta'}</span>
       </footer>
   </dialog>, document.body);
@@ -122,15 +124,15 @@ function TransitionSample({ frames, effect, options, progress, label }) {
 }
 
 function TuningField({ field, value, onChange }) {
-  if (field.choices) return <label className="field">{field.label}
-    <Select aria-label={field.label} value={value} onChange={(event) => onChange(event.target.value)}>
-      {Object.entries(field.choices).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+  if (field.choices) return <label className="field">{t(field.label)}
+    <Select aria-label={t(field.label)} value={value} onChange={(event) => onChange(event.target.value)}>
+      {Object.entries(field.choices).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
     </Select>
   </label>;
-  if (field.color) return <label className="field">{field.label}<Color label={field.label} value={value} onChange={onChange} /></label>;
+  if (field.color) return <label className="field">{t(field.label)}<Color label={t(field.label)} value={value} onChange={onChange} /></label>;
   return <label className="background-slider">
-    <span>{field.label}<span>{value}{field.unit}</span></span>
-    <RangeInput min={field.min} max={field.max} step="1" value={value} aria-label={field.label} onChange={(event) => onChange(Number(event.target.value))} />
+    <span>{t(field.label)}<span>{value}{field.unit}</span></span>
+    <RangeInput min={field.min} max={field.max} step="1" value={value} aria-label={t(field.label)} onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
 }
 
@@ -162,37 +164,37 @@ function TransitionEditorDialog({ data, onApply, onClose }) {
   return createPortal(<dialog ref={dialog} className="gradient-dialog transition-editor" aria-labelledby={title}
     onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="gradient-header">
-      <Shuffle size={19} /><h2 id={title}>Átmenetek szerkesztése</h2>
-      <button type="button" className="icon-button" aria-label="Átmenetszerkesztő bezárása" onClick={() => dialog.current.close()}><X size={18} /></button>
+      <Shuffle size={19} /><h2 id={title}>{t("Átmenetek szerkesztése")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Átmenetszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="gradient-workspace transition-workspace">
       <div className="gradient-preview transition-workspace-preview">
-        <div className="gradient-preview-bar"><strong>{transitionEffects[effect]}</strong><span>A → B</span></div>
+        <div className="gradient-preview-bar"><strong>{t(transitionEffects[effect])}</strong><span>A → B</span></div>
         <div className="gradient-surface transition-surface">
-          <TransitionSample frames={large} effect={effect} options={tuning[effect]} progress={progress} label="Váltási minta A és B között" />
+          <TransitionSample frames={large} effect={effect} options={tuning[effect]} progress={progress} label={t("Váltási minta A és B között")} />
         </div>
         <div className="gradient-preview-footer transition-stage-controls">
           <PlaybackButtons playback={playback} />
-          <RangeInput min={0} max={1} step="0.001" value={progress} aria-label="Váltási minta pozíciója"
+          <RangeInput min={0} max={1} step="0.001" value={progress} aria-label={t("Váltási minta pozíciója")}
             onChange={(event) => { playback.setPlaying(false); playback.seek(hold + Number(event.target.value) * draft.seconds); }} />
           <span className="transition-time">{Math.round(progress * 100)}%</span>
         </div>
       </div>
       <div className="gradient-controls transition-settings">
         <section>
-          <h3>Váltási effektek</h3>
+          <h3>{t("Váltási effektek")}</h3>
           <div className="transition-effect-grid">
             {Object.entries(transitionEffects).map(([id, name]) => <button type="button" key={id} aria-pressed={effect === id} onClick={() => setDraft((current) => ({ ...current, effect: id }))}>
               <TransitionSample frames={thumbnails} effect={id} options={tuning[id]} progress={progress} />
-              <span>{name}</span>
+              <span>{t(name)}</span>
             </button>)}
           </div>
         </section>
         <section className="transition-tuning">
-          <div className="transition-tuning-title"><Settings2 size={15} /><h3>{transitionEffects[effect]}</h3>
-            <button type="button" className="icon-button" aria-label="Effekt alapértékei" title="Effekt alapértékei" onClick={reset}><RotateCcw size={14} /></button>
+          <div className="transition-tuning-title"><Settings2 size={15} /><h3>{t(transitionEffects[effect])}</h3>
+            <button type="button" className="icon-button" aria-label={t("Effekt alapértékei")} title={t("Effekt alapértékei")} onClick={reset}><RotateCcw size={14} /></button>
           </div>
-          <label className="field field-inline">Időtartam<Seconds label="Átmenet időtartama" value={draft.seconds} max={maxTransitionSeconds}
+          <label className="field field-inline">{t("Időtartam")}<Seconds label={t("Átmenet időtartama")} value={draft.seconds} max={maxTransitionSeconds}
             onChange={(value) => setDraft((current) => ({ ...current, seconds: value }))} /></label>
           {[curveField, ...transitionFields[effect]].map((field) =>
             <TuningField key={field.key} field={field} value={options[field.key]} onChange={(value) => tune(field.key, value)} />)}
@@ -200,8 +202,8 @@ function TransitionEditorDialog({ data, onApply, onClose }) {
       </div>
     </div>
     <footer className="gradient-footer">
-      <button type="button" className="button" onClick={() => dialog.current.close()}>Mégse</button>
-      <button type="button" className="button primary" onClick={() => { onApply(draft); dialog.current.close(); }}>Alkalmazás</button>
+      <button type="button" className="button" onClick={() => dialog.current.close()}>{t("Mégse")}</button>
+      <button type="button" className="button primary" onClick={() => { onApply(draft); dialog.current.close(); }}>{t("Alkalmazás")}</button>
     </footer>
   </dialog>, document.body);
 }

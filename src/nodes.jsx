@@ -1,3 +1,4 @@
+import { countLabel, formatNumber, locale, t } from './i18n';
 import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
@@ -42,7 +43,7 @@ function Card({ id, type, selected, children, input, output, ports }) {
   const incoming = new Set(edges.filter((edge) => edge.target === id).map((edge) => edge.targetHandle ?? null));
   const outgoing = edges.some((edge) => edge.source === id);
   const inputHandle = type === 'text' ? backgroundPort : null;
-  const inputName = type === 'text' ? 'Háttér' : input;
+  const inputName = type === 'text' ? t("Háttér") : input;
   const inputPort = (handle, name, position = Position.Left, style = handle === backgroundPort ? 'port-background' : '') =>
     <span className={`port ${position === Position.Left ? 'port-in' : 'port-out'} ${type === 'video' ? 'blue' : style}`}>
     <Handle type="target" id={handle} position={position} title={name} className={incoming.has(handle) ? 'is-wired' : ''} />{name}
@@ -53,9 +54,9 @@ function Card({ id, type, selected, children, input, output, ports }) {
   const maxWidth = cardMaxWidth(type);
   const hasMaximum = Number.isFinite(maxWidth);
   const width = nodes.find((node) => node.id === id)?.width ?? cardWidths[type];
-  return <article className={`node-card node-${type}${selected ? ' is-selected' : ''}`} aria-label={label[type]}>
-    <header className="node-header"><ChromeIcon type={type} /><strong>{label[type]}</strong>
-      <button type="button" className="icon-button node-close nodrag" title={`${label[type]} törlése`} aria-label={`${label[type]} törlése`} onClick={() => deleteNode(id)}><X size={15} /></button>
+  return <article className={`node-card node-${type}${selected ? ' is-selected' : ''}`} aria-label={t(label[type])}>
+    <header className="node-header"><ChromeIcon type={type} /><strong>{t(label[type])}</strong>
+      <button type="button" className="icon-button node-close nodrag" title={t("{0} törlése", t(label[type]))} aria-label={t("{0} törlése", t(label[type]))} onClick={() => deleteNode(id)}><X size={15} /></button>
     </header>
     {ports ? ports(inputPort, outputPort) : <div className="port-row">
       {inputName ? inputPort(inputHandle, inputName) : <span />}
@@ -63,8 +64,8 @@ function Card({ id, type, selected, children, input, output, ports }) {
     </div>}
     <div className="node-body nodrag nowheel">{children}</div>
     <NodeResizeControl className="card-resize nodrag" position="bottom-right" resizeDirection="horizontal" minWidth={minWidth} maxWidth={hasMaximum ? maxWidth : undefined} autoScale={false}>
-      <button type="button" className="resize-grip" aria-label={type === 'video' ? 'Videókártya méretezése' : `${label[type]} kártya méretezése`}
-        title="Húzd a kártya méretezéséhez, vagy használd a nyílbillentyűket" onKeyDown={(event) => {
+      <button type="button" className="resize-grip" aria-label={type === 'video' ? t("Videókártya méretezése") : t("{0} kártya méretezése", t(label[type]))}
+        title={t("Húzd a kártya méretezéséhez, vagy használd a nyílbillentyűket")} onKeyDown={(event) => {
           const step = { ArrowLeft: -24, ArrowDown: -24, ArrowRight: 24, ArrowUp: 24 }[event.key];
           if (!step && event.key !== 'Home' && (event.key !== 'End' || !hasMaximum)) return;
           event.preventDefault();
@@ -100,26 +101,25 @@ function TextNode({ id, data, selected, width }) {
     set('text', text);
   }
 
-  return <Card id={id} type="text" selected={selected} output="Szöveg">
-    <label className="field">Tartalom<textarea rows={2} maxLength={maxCaptionLength} value={data.text} placeholder="Írd be a szöveget…" onChange={(event) => setText(event.target.value)} /></label>
+  return <Card id={id} type="text" selected={selected} output={t("Szöveg")}>
+    <label className="field">{t("Tartalom")}<textarea rows={2} maxLength={maxCaptionLength} value={data.text} placeholder={t("Írd be a szöveget…")} onChange={(event) => setText(event.target.value)} /></label>
     <div className="fields-two text-style-fields">
-      <label className="field">Betűtípus<FontPicker value={data.font} onChange={(font) => set('font', font)} /></label>
-      <label className="field">Szín<Color label="Szövegszín" value={data.color} onChange={(value) => set('color', value)} /></label>
+      <label className="field">{t("Betűtípus")}<FontPicker value={data.font} onChange={(font) => set('font', font)} /></label>
+      <label className="field">{t("Szín")}<Color label={t("Szövegszín")} value={data.color} onChange={(value) => set('color', value)} /></label>
     </div>
     <div className="field-divider" />
     <div className="caption-phase-fields">
       {Object.entries(captionPhases).map(([phase, { label, effects }]) => {
         const { effect, seconds, totalSeconds } = phaseFor(data, phase);
         return <div className="caption-phase-field" key={phase}>
-          <label className="field">{label}<Select aria-label={label} value={effect}
+          <label className="field">{t(label)}<Select aria-label={t(label)} value={effect}
             onChange={(event) => editPhase(phase, { effect: event.target.value })}>
-            {Object.entries(effects).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            {Object.entries(effects).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
           </Select></label>
-          <Seconds label={`${label} időtartama`} value={seconds} max={maxPhaseSeconds} min={effect === 'none' ? 0 : 0.1}
+          <Seconds label={t("{0} időtartama", t(label))} value={seconds} max={maxPhaseSeconds} min={effect === 'none' ? 0 : 0.1}
             disabled={effect === 'none'} onChange={(next) => editPhase(phase, { seconds: next })} />
-          {phase === 'middle' && <label className="field field-inline caption-phase-total">Köztes teljes ideje
-            <Seconds label="Köztes teljes ideje" value={totalSeconds} min={seconds} max={maxPhaseSeconds} disabled={effect === 'none'}
-              title="Az effekt ideje és az utána következő mozdulatlan szakasz együtt."
+          {phase === 'middle' && <label className="field field-inline caption-phase-total">{t("Köztes teljes ideje")}<Seconds label={t("Köztes teljes ideje")} value={totalSeconds} min={seconds} max={maxPhaseSeconds} disabled={effect === 'none'}
+              title={t("Az effekt ideje és az utána következő mozdulatlan szakasz együtt.")}
               onChange={(next) => editPhase(phase, { totalSeconds: next })} />
           </label>}
         </div>;
@@ -127,9 +127,8 @@ function TextNode({ id, data, selected, width }) {
     </div>
     <div className="node-dialog-actions">
       <button type="button" className="button text-preview-button" aria-haspopup="dialog" disabled={!data.text.trim()} onClick={() => setPreviewOpen(true)}>
-        <Eye size={15} /> Előnézet
-      </button>
-      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> Szövegek szerkesztése</button>
+        <Eye size={15} /> {t("Előnézet")}</button>
+      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> {t("Szövegek szerkesztése")}</button>
     </div>
     {previewOpen && <TextPreviewDialog text={data} settings={settings} background={background} onClose={() => setPreviewOpen(false)} />}
     {editorOpen && <Suspense fallback={null}>
@@ -146,7 +145,7 @@ function TextNode({ id, data, selected, width }) {
 function BackgroundNode({ id, data, selected }) {
   const { nodes, edges, updateNode, updateImage, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
   const settings = outgoingRender(id, nodes, edges)?.data ?? defaults.render;
-  return <Card id={id} type="background" selected={selected} output="Háttér">
+  return <Card id={id} type="background" selected={selected} output={t("Háttér")}>
     <BackgroundFields data={data} settings={settings} set={(key, value) => updateNode(id, key, value)} onImage={(image) => updateImage(id, image)}
       editing={editorNodeId === id} onEdit={() => setEditorNodeId(id)} onClose={() => closeNodeEditor(id)} />
   </Card>;
@@ -156,15 +155,15 @@ function TransitionNode({ id, data, selected }) {
   const { updateNode, nodes, edges, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
   const [previewOpen, setPreviewOpen] = useState(false);
   const editing = editorNodeId === id;
-  return <Card id={id} type="transition" selected={selected} output="Átmenet">
-    <label className="field">Váltási effekt<Select aria-label="Váltási effekt" value={data.effect} onChange={(event) => updateNode(id, 'effect', event.target.value)}>
-      {Object.entries(transitionEffects).map(([effect, name]) => <option key={effect} value={effect}>{name}</option>)}
+  return <Card id={id} type="transition" selected={selected} output={t("Átmenet")}>
+    <label className="field">{t("Váltási effekt")}<Select aria-label={t("Váltási effekt")} value={data.effect} onChange={(event) => updateNode(id, 'effect', event.target.value)}>
+      {Object.entries(transitionEffects).map(([effect, name]) => <option key={effect} value={effect}>{t(name)}</option>)}
     </Select></label>
-    <label className="field field-inline">Átmenet időtartama<Seconds label="Átmenet időtartama" value={data.seconds} max={maxTransitionSeconds}
+    <label className="field field-inline">{t("Átmenet időtartama")}<Seconds label={t("Átmenet időtartama")} value={data.seconds} max={maxTransitionSeconds}
       onChange={(value) => updateNode(id, 'seconds', value)} /></label>
     <div className="node-dialog-actions">
-      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}><Eye size={15} /> Előnézet</button>
-      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> Átmenetek szerkesztése</button>
+      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}><Eye size={15} /> {t("Előnézet")}</button>
+      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> {t("Átmenetek szerkesztése")}</button>
     </div>
     {(editing || previewOpen) && <Suspense fallback={null}>
       <TransitionDialog mode={editing ? 'editor' : 'preview'} id={id} data={data} nodes={nodes} edges={edges}
@@ -177,13 +176,13 @@ function TransitionNode({ id, data, selected }) {
 
 function AudioNode({ id, data, selected }) {
   const { nodes, updateAudio, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
-  return <Card id={id} type="audio" selected={selected} output="Hang">
+  return <Card id={id} type="audio" selected={selected} output={t("Hang")}>
     <div className="audio-node-info">
       <Music2 size={15} aria-hidden="true" />
-      <span className="audio-file-name" title={data.file?.name}>{data.file?.name ?? 'Feltöltésre vár'}</span>
-      <output className="audio-length" aria-label="Hang hossza">{audioSeconds(data.duration)}</output>
+      <span className="audio-file-name" title={data.file?.name}>{data.file?.name ?? t("Feltöltésre vár")}</span>
+      <output className="audio-length" aria-label={t("Hang hossza")}>{audioSeconds(data.duration)}</output>
     </div>
-    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> Hang szerkesztése</button>
+    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> {t("Hang szerkesztése")}</button>
     {editorNodeId === id && <Suspense fallback={null}>
       <AudioEditor data={data} limit={maxProjectMediaData - projectMediaSize(nodes, id)}
         onUpload={(audio) => updateAudio(id, audio)} onClose={() => closeNodeEditor(id)} />
@@ -223,10 +222,10 @@ function RenderNode({ id, data, selected }) {
     return <>
       <div className="scene-timing nodrag nowheel">
         {sceneProgress && <span className="scene-percent" aria-hidden="true">{progress === undefined ? '–' : `${progress}%`}</span>}
-        <output className="scene-duration" aria-label={`${name} hossza`}>{total.toLocaleString('hu-HU', { maximumFractionDigits: 3 })} <span>mp</span></output>
+        <output className="scene-duration" aria-label={t('{0} hossza', name)}>{formatNumber(total, { maximumFractionDigits: 3 })} <span>{t("mp")}</span></output>
       </div>
       {sceneProgress && (progress === undefined ? <span className="scene-progress-track inactive" aria-hidden="true" />
-        : <div className="scene-progress-track" role="progressbar" aria-label={`${name} renderelése`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        : <div className="scene-progress-track" role="progressbar" aria-label={t("{0} renderelése", name)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
           <span style={{ width: `${progress}%` }} />
         </div>)}
     </>;
@@ -244,31 +243,31 @@ function RenderNode({ id, data, selected }) {
           </div>}
         </Fragment>;
       })}
-      <PortAdder label="Jelenet hozzáadása" onClick={() => set('sceneDurations', [...data.sceneDurations, null])} />
-      <div className="port-row secondary-port">{inputPort(backgroundPort, 'Háttér')}{outputPort}</div>
+      <PortAdder label={t("Jelenet hozzáadása")} onClick={() => set('sceneDurations', [...data.sceneDurations, null])} />
+      <div className="port-row secondary-port">{inputPort(backgroundPort, t("Háttér"))}{outputPort}</div>
       {data.audioSlots.map((_, index) => {
         const audio = audioPort(index);
         return <div key={audio.id} className="port-row secondary-port">{inputPort(audio.id, audio.label, Position.Left, 'port-audio')}</div>;
       })}
-      <PortAdder label="Hangbemenet hozzáadása" onClick={() => set('audioSlots', [...data.audioSlots, null])} />
+      <PortAdder label={t("Hangbemenet hozzáadása")} onClick={() => set('audioSlots', [...data.audioSlots, null])} />
     </>;
   }
 
   return <Card id={id} type="render" selected={selected} output={formats[data.format].container} ports={renderPorts}>
-    <label className="field">Felbontás<Select value={data.resolution} onChange={(event) => set('resolution', event.target.value)}>
-      {Object.entries(resolutions).map(([key, { label: name, width, height }]) => <option value={key} key={key}>{width} × {height} · {name}</option>)}
+    <label className="field">{t("Felbontás")}<Select value={data.resolution} onChange={(event) => set('resolution', event.target.value)}>
+      {Object.entries(resolutions).map(([key, { label: name, width, height }]) => <option value={key} key={key}>{width} × {height} · {t(name)}</option>)}
     </Select></label>
-    <label className="field">Képkocka/mp<Select value={data.fps} onChange={(event) => set('fps', Number(event.target.value))}>{[24, 25, 30, 60].map((fps) => <option key={fps} value={fps}>{fps}</option>)}</Select></label>
-    <label className="field">Kimeneti formátum<Select aria-label="Kimeneti formátum" value={data.format} onChange={(event) => set('format', event.target.value)}>
+    <label className="field">{t("Képkocka/mp")}<Select value={data.fps} onChange={(event) => set('fps', Number(event.target.value))}>{[24, 25, 30, 60].map((fps) => <option key={fps} value={fps}>{fps}</option>)}</Select></label>
+    <label className="field">{t("Kimeneti formátum")}<Select aria-label={t("Kimeneti formátum")} value={data.format} onChange={(event) => set('format', event.target.value)}>
       {Object.entries(formats).map(([key, { container, codec }]) => <option key={key} value={key}>{container} ({codec})</option>)}
     </Select></label>
-    <label className="field">Renderelési minőség<Select aria-label="Renderelési minőség" value={data.crf} onChange={(event) => set('crf', Number(event.target.value))}>
-      {qualities.map(({ crf, label: name }) => <option key={crf} value={crf}>{name} (CRF {crf})</option>)}
+    <label className="field">{t("Renderelési minőség")}<Select aria-label={t("Renderelési minőség")} value={data.crf} onChange={(event) => set('crf', Number(event.target.value))}>
+      {qualities.map(({ crf, label: name }) => <option key={crf} value={crf}>{t(name)} (CRF {crf})</option>)}
     </Select></label>
-    <div className="background-summary render-summary"><span>{scenes.length} jelenet</span><span>{duration.toLocaleString('hu-HU', { maximumFractionDigits: 2 })} mp teljes hossz</span></div>
-    <button type="button" className="button render-editor-button" aria-haspopup="dialog" onClick={() => setEditorOpen(true)}><Clapperboard size={15} /> Videók szerkesztése</button>
+    <div className="background-summary render-summary"><span>{countLabel(scenes.length, '{0} jelenet', '{0} jelenet (többes)')}</span><span>{t('{0} mp teljes hossz', formatNumber(duration, { maximumFractionDigits: 2 }))}</span></div>
+    <button type="button" className="button render-editor-button" aria-haspopup="dialog" onClick={() => setEditorOpen(true)}><Clapperboard size={15} /> {t("Videók szerkesztése")}</button>
     <button type="button" className="render-button" disabled={Boolean(rendering)} onClick={() => runRender(id)}>
-      <Play size={13} fill="currentColor" /> {active ? `${Math.round(rendering.progress)}% · Renderelés` : 'Renderelés indítása'}
+      <Play size={13} fill="currentColor" /> {active ? t("{0}% · Renderelés", Math.round(rendering.progress)) : t("Renderelés indítása")}
     </button>
     {editorOpen && <Suspense fallback={null}><VideoEditor settings={data} plan={plan} onClose={() => setEditorOpen(false)} onEditSource={openSourceEditor}
       onTimelineEdits={(edits) => set('timelineEdits', edits)}
@@ -281,7 +280,7 @@ function stamp(seconds) {
   const centiseconds = Math.round(seconds * 100);
   const clock = `${String(Math.floor(centiseconds / 6000)).padStart(2, '0')}:${String(Math.floor(centiseconds / 100) % 60).padStart(2, '0')}`;
   const fraction = centiseconds % 100;
-  return fraction ? `${clock},${String(fraction).padStart(2, '0').replace(/0$/, '')}` : clock;
+  return fraction ? `${clock}${locale() === 'hu-HU' ? ',' : '.'}${String(fraction).padStart(2, '0').replace(/0$/, '')}` : clock;
 }
 
 function TextPreviewDialog({ text, settings, background, onClose }) {
@@ -319,14 +318,14 @@ function TextPreviewDialog({ text, settings, background, onClose }) {
   return createPortal(<dialog ref={dialog} className="text-preview-dialog" aria-labelledby={title} onClose={onClose} onKeyDown={(event) => event.stopPropagation()}>
     <header>
       <Eye size={17} />
-      <h2 id={title}>Szöveg előnézete</h2>
-      <button type="button" className="icon-button" aria-label="Előnézet bezárása" onClick={() => dialog.current.close()}><X size={17} /></button>
+      <h2 id={title}>{t("Szöveg előnézete")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Előnézet bezárása")} onClick={() => dialog.current.close()}><X size={17} /></button>
     </header>
     <div className="text-preview-stage" aria-busy={!fontsReady}><Preview text={text} settings={settings} background={background} time={time} duration={duration} size={960} /></div>
-    <progress className="text-preview-progress" aria-label="Animáció előrehaladása" max={duration} value={time} />
+    <progress className="text-preview-progress" aria-label={t("Animáció előrehaladása")} max={duration} value={time} />
     <footer>
-      <span>{middleTotal || exit ? 'Teljes előnézet' : entranceEffects[text.effect]} · {duration.toLocaleString('hu-HU')} mp</span>
-      <button type="button" className="button" onClick={() => { setTime(0); setReplay((value) => value + 1); }}><RotateCcw size={14} /> Újrajátszás</button>
+      <span>{middleTotal || exit ? t("Teljes előnézet") : t(entranceEffects[text.effect])} · {formatNumber(duration)} {t("mp")}</span>
+      <button type="button" className="button" onClick={() => { setTime(0); setReplay((value) => value + 1); }}><RotateCcw size={14} /> {t("Újrajátszás")}</button>
     </footer>
   </dialog>, document.body);
 }
@@ -418,24 +417,24 @@ function VideoNode({ id, data, selected, width }) {
   }
 
   const playable = Boolean(output || timeline.frameCount);
-  return <Card id={id} type="video" selected={selected} input="Videó">
+  return <Card id={id} type="video" selected={selected} input={t("Videó")}>
     <div ref={audio.element} hidden />
     <div className="video-screen" ref={screen}>
       {output ? <video key={output.url} ref={video} src={output.url} playsInline loop={data.loop} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)} onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)} />
-        : playable ? <Preview timeline={timeline} settings={settings} time={showPoster ? posterTime : time} size={previewSize} /> : <div className="empty-screen"><Clapperboard size={23} /><span>Köss be egy renderkártyát</span></div>}
-      <span className="screen-label"><span />{output ? 'RENDERELT VIDEÓ' : 'ELŐNÉZET'}</span>
+        : playable ? <Preview timeline={timeline} settings={settings} time={showPoster ? posterTime : time} size={previewSize} /> : <div className="empty-screen"><Clapperboard size={23} /><span>{t("Köss be egy renderkártyát")}</span></div>}
+      <span className="screen-label"><span />{output ? t("RENDERELT VIDEÓ") : t("ELŐNÉZET")}</span>
     </div>
-    {!output && audio.error && <p className="audio-editor-error" role="alert">{audio.error}</p>}
+    {!output && audio.error && <p className="audio-editor-error" role="alert">{t(audio.error)}</p>}
     <RangeInput className="scrubber" min={0} max={duration} step={0.01} value={Math.min(time, duration)} disabled={!playable}
-      aria-label="Lejátszási pozíció" onChange={(event) => seek(Number(event.target.value))} />
+      aria-label={t("Lejátszási pozíció")} onChange={(event) => seek(Number(event.target.value))} />
     <div className="player-controls">
-      <button className="icon-button player-play" type="button" title={playing ? 'Szünet' : 'Lejátszás'} aria-label={playing ? 'Szünet' : 'Lejátszás'} disabled={!playable} onClick={toggle}>{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}</button>
-      <button className="icon-button" type="button" title="Ugrás a végére" aria-label="Ugrás a végére" disabled={!playable} onClick={() => seek(duration)}><FastForward size={13} /></button>
+      <button className="icon-button player-play" type="button" title={playing ? t("Szünet") : t("Lejátszás")} aria-label={playing ? t("Szünet") : t("Lejátszás")} disabled={!playable} onClick={toggle}>{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}</button>
+      <button className="icon-button" type="button" title={t("Ugrás a végére")} aria-label={t("Ugrás a végére")} disabled={!playable} onClick={() => seek(duration)}><FastForward size={13} /></button>
       <span className="timecode">{stamp(time)} <span>/</span> {stamp(playable ? duration : 0)}</span>
-      <button className="icon-button loop-button" type="button" title={data.loop ? 'Ismétlés kikapcsolása' : 'Ismétlés bekapcsolása'} aria-label="Ismétlés" aria-pressed={data.loop} onClick={() => updateNode(id, 'loop', !data.loop)}><Repeat2 size={15} /></button>
-      <button className="icon-button" type="button" title="Teljes képernyő" aria-label="Teljes képernyő" disabled={!playable} onClick={() => screen.current.requestFullscreen?.().catch(() => {})}><Maximize size={13} /></button>
-      {output && <button className="icon-button" type="button" title="Videó letöltése" aria-label="Videó letöltése" onClick={() => download(output)}><Download size={14} /></button>}
+      <button className="icon-button loop-button" type="button" title={data.loop ? t("Ismétlés kikapcsolása") : t("Ismétlés bekapcsolása")} aria-label={t("Ismétlés")} aria-pressed={data.loop} onClick={() => updateNode(id, 'loop', !data.loop)}><Repeat2 size={15} /></button>
+      <button className="icon-button" type="button" title={t("Teljes képernyő")} aria-label={t("Teljes képernyő")} disabled={!playable} onClick={() => screen.current.requestFullscreen?.().catch(() => {})}><Maximize size={13} /></button>
+      {output && <button className="icon-button" type="button" title={t("Videó letöltése")} aria-label={t("Videó letöltése")} onClick={() => download(output)}><Download size={14} /></button>}
     </div>
   </Card>;
 }
@@ -455,9 +454,9 @@ export function SignalEdge(props) {
     <circle className="signal-light" cx={middleX} cy={middleY} r="2.3" />
     {activeSignals.has(id) && <SignalSpark guide={guide} path={path} zoom={zoom} />}
   </g><EdgeLabelRenderer><div className="edge-controls nodrag nopan" style={{ left: middleX, top: middleY }}>
-    <button type="button" className="edge-point" aria-label="Kapcsolat műveletei" aria-expanded={selected} title="Kapcsolat műveletei"
+    <button type="button" className="edge-point" aria-label={t("Kapcsolat műveletei")} aria-expanded={selected} title={t("Kapcsolat műveletei")}
       onClick={(event) => { event.stopPropagation(); selectEdge(id); }} />
-    {selected && <button type="button" className="edge-delete" onClick={(event) => { event.stopPropagation(); deleteEdge(id); }}><Trash2 size={13} /> Törlés</button>}
+    {selected && <button type="button" className="edge-delete" onClick={(event) => { event.stopPropagation(); deleteEdge(id); }}><Trash2 size={13} /> {t("Törlés")}</button>}
   </div></EdgeLabelRenderer></>;
 }
 

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, CaseUpper, ChevronDown, Eraser, Italic } from 'lucide-react';
 import { baseKeymap, splitBlockKeepMarks } from 'prosemirror-commands';
@@ -158,9 +159,8 @@ function SizeField({ value, change }) {
     setDraft(String(next));
     if (next !== value) change(next);
   }
-  return <label className="field">Betűméret
-    <span className="unit-field"><input type="number" min={captionSize.min} max={captionSize.max} step="1" value={draft}
-      aria-label="Betűméret" title="A betűméret Full HD képmérethez viszonyítva" onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+  return <label className="field">{t("Betűméret")}<span className="unit-field"><input type="number" min={captionSize.min} max={captionSize.max} step="1" value={draft}
+      aria-label={t("Betűméret")} title={t("A betűméret Full HD képmérethez viszonyítva")} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
       onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /><span>px</span></span>
   </label>;
 }
@@ -176,6 +176,7 @@ export function CaptionContent({ value, onChange, controller, formatEdit, picker
   const [format, setFormat] = useState({});
   const [alignment, setAlignment] = useState(null);
   const [limited, setLimited] = useState(false);
+  const captionLabel = t('Felirat szövege');
   const trial = useRef(null);
   const fontButton = useRef(null);
   const colorButton = useRef(null);
@@ -196,7 +197,7 @@ export function CaptionContent({ value, onChange, controller, formatEdit, picker
     const view = new EditorView(surface.current, {
       state,
       editable: () => !trial.current,
-      attributes: { role: 'textbox', 'aria-label': 'Felirat szövege', 'aria-multiline': 'true' },
+      attributes: { role: 'textbox', 'aria-label': t("Felirat szövege"), 'aria-multiline': 'true' },
       decorations(state) {
         const { from, to, empty } = state.selection;
         const decorations = empty ? [] : [Decoration.inline(from, to, { class: 'caption-selection' })];
@@ -235,6 +236,10 @@ export function CaptionContent({ value, onChange, controller, formatEdit, picker
     editor.current = view;
     return () => { view.destroy(); editor.current = null; };
   }, []);
+
+  useLayoutEffect(() => {
+    editor.current?.setProps({ attributes: { role: 'textbox', 'aria-label': captionLabel, 'aria-multiline': 'true' } });
+  }, [captionLabel]);
 
   useImperativeHandle(controller, () => ({
     replace(text, runs, alignments) {
@@ -289,38 +294,38 @@ export function CaptionContent({ value, onChange, controller, formatEdit, picker
     onFormatOpen(property, initial);
   }
   return <div className="caption-compose">
-    <div className="caption-formats" role="group" aria-label="Kijelölt szöveg formázása" inert={formatEdit ? true : undefined}>
-      <label className="field">Betűtípus<button type="button" className="font-field" aria-label="Betűtípus" aria-expanded={fontOpen}
+    <div className="caption-formats" role="group" aria-label={t("Kijelölt szöveg formázása")} inert={formatEdit ? true : undefined}>
+      <label className="field">{t("Betűtípus")}<button type="button" className="font-field" aria-label={t("Betűtípus")} aria-expanded={fontOpen}
         aria-controls={fontOpen ? pickerId : undefined} ref={fontButton} onMouseDown={(event) => event.preventDefault()}
         onClick={() => startTrial('font', font)}>
         <span>{fontName(font)}</span><ChevronDown size={13} />
       </button></label>
       <SizeField value={format.size ?? captionSize.default} change={(size) => style({ size }, false)} />
-      <label className="field">Szín<button type="button" className="color-field" aria-label="Betűszín"
+      <label className="field">{t("Szín")}<button type="button" className="color-field" aria-label={t("Betűszín")}
         aria-expanded={colorOpen} aria-controls={colorOpen ? pickerId : undefined} ref={colorButton} onMouseDown={(event) => event.preventDefault()}
         onClick={() => startTrial('color', color)}>
         <span className="color-field-swatch" style={{ background: color }} /><span aria-hidden="true">{color.toUpperCase()}</span>
       </button></label>
       <div className="caption-format-buttons">
-        <button type="button" className="icon-button" aria-label="Félkövér" title="Félkövér" aria-pressed={bold}
+        <button type="button" className="icon-button" aria-label={t("Félkövér")} title={t("Félkövér")} aria-pressed={bold}
           onMouseDown={(event) => event.preventDefault()} onClick={() => style({ weight: bold ? 400 : 800 })}><Bold size={17} /></button>
-        <button type="button" className="icon-button" aria-label="Dőlt" title="Dőlt" aria-pressed={Boolean(format.italic)}
+        <button type="button" className="icon-button" aria-label={t("Dőlt")} title={t("Dőlt")} aria-pressed={Boolean(format.italic)}
           onMouseDown={(event) => event.preventDefault()} onClick={() => style({ italic: !format.italic })}><Italic size={17} /></button>
-        <button type="button" className="icon-button" aria-label="Nagybetűs" title="Nagybetűs" aria-pressed={Boolean(format.uppercase)}
+        <button type="button" className="icon-button" aria-label={t("Nagybetűs")} title={t("Nagybetűs")} aria-pressed={Boolean(format.uppercase)}
           onMouseDown={(event) => event.preventDefault()} onClick={() => style({ uppercase: !format.uppercase })}><CaseUpper size={17} /></button>
-        <button type="button" className="icon-button" aria-label="Formázás törlése" title="Formázás törlése"
+        <button type="button" className="icon-button" aria-label={t("Formázás törlése")} title={t("Formázás törlése")}
           onMouseDown={(event) => event.preventDefault()} onClick={() => style(null)}><Eraser size={17} /></button>
       </div>
-      <div className="caption-format-buttons caption-align-buttons" role="group" aria-label="Szövegigazítás">
+      <div className="caption-format-buttons caption-align-buttons" role="group" aria-label={t("Szövegigazítás")}>
         {Object.entries(captionAlignments).map(([key, label]) => {
           const Icon = alignmentIcons[key];
-          return <button key={key} type="button" className="icon-button" aria-label={label} title={label}
+          return <button key={key} type="button" className="icon-button" aria-label={t(label)} title={t(label)}
             aria-pressed={alignment === key} onMouseDown={(event) => event.preventDefault()}
             onClick={() => { if (editor.current) alignParagraphs(editor.current, key); }}><Icon size={17} /></button>;
         })}
       </div>
     </div>
     <div className="caption-content" ref={surface} style={{ fontFamily: captionFontFamily(value.font), color: value.color, fontWeight: captionWeight }} />
-    <div className="caption-count" role={limited ? 'status' : undefined}>{limited ? `A felirat legfeljebb ${maxCaptionLength} karakterből állhat.` : `${value.text.length} / ${maxCaptionLength}`}</div>
+    <div className="caption-count" role={limited ? 'status' : undefined}>{limited ? t("A felirat legfeljebb {0} karakterből állhat.", maxCaptionLength) : `${value.text.length} / ${maxCaptionLength}`}</div>
   </div>;
 }

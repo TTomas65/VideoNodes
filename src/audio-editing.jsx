@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AudioLines, MoveHorizontal, Scissors, Trash2, Volume2, X } from 'lucide-react';
 import { Seconds } from './fields';
@@ -82,29 +83,28 @@ export function AudioTools({ track, clip, canSplit, onSplit, onDelete, onMove, o
     const { start, length } = clip[key];
     return digits(Math.max(0, Math.min(clip.offset + duration, start + length) - Math.max(start, clip.offset)));
   }
-  return <section className="video-audio-tools" aria-label="Hangsáv szerkesztése">
+  return <section className="video-audio-tools" aria-label={t("Hangsáv szerkesztése")}>
     <div className="video-editor-panel-bar">
-      <AudioLines size={16} /><h3>Hangszerkesztés</h3>
-      <button type="button" className="icon-button" aria-label="Hangeszközök bezárása" onClick={onClose}><X size={15} /></button>
+      <AudioLines size={16} /><h3>{t("Hangszerkesztés")}</h3>
+      <button type="button" className="icon-button" aria-label={t("Hangeszközök bezárása")} onClick={onClose}><X size={15} /></button>
     </div>
     <div className="video-audio-tools-body">
       <div className="audio-tools-source">
         <strong>{track.label}</strong><span title={track.name}>{track.name}</span>
       </div>
-      <button className="button" type="button" disabled={!canSplit} onClick={onSplit} title="Vágás a lejátszófej helyén">
-        <Scissors size={15} /> Vágás a lejátszófejnél
-      </button>
-      <button className="button" type="button" disabled={!clip} onClick={onDelete}><Trash2 size={15} /> Szakasz törlése</button>
-      <label className="field"><span><MoveHorizontal size={14} /> Szakasz kezdete</span>
-        <Seconds label="Hangszakasz kezdete" value={digits(clip?.start ?? 0)} min={0} max={Number.MAX_SAFE_INTEGER / 48000}
+      <button className="button" type="button" disabled={!canSplit} onClick={onSplit} title={t("Vágás a lejátszófej helyén")}>
+        <Scissors size={15} /> {t("Vágás a lejátszófejnél")}</button>
+      <button className="button" type="button" disabled={!clip} onClick={onDelete}><Trash2 size={15} /> {t("Szakasz törlése")}</button>
+      <label className="field"><span><MoveHorizontal size={14} /> {t("Szakasz kezdete")}</span>
+        <Seconds label={t("Hangszakasz kezdete")} value={digits(clip?.start ?? 0)} min={0} max={Number.MAX_SAFE_INTEGER / 48000}
           disabled={!clip} onChange={(value) => { if (value !== digits(clip.start)) onMove(value); }} />
       </label>
-      <label className="field"><span><Volume2 size={14} /> Bekeverés</span>
-        <Seconds label="Bekeverés hossza" value={fadeLength('fadeIn')} min={0} max={duration} disabled={!clip}
+      <label className="field"><span><Volume2 size={14} /> {t("Bekeverés")}</span>
+        <Seconds label={t("Bekeverés hossza")} value={fadeLength('fadeIn')} min={0} max={duration} disabled={!clip}
           onChange={(value) => { if (value !== fadeLength('fadeIn')) onFade('fadeIn', value); }} />
       </label>
-      <label className="field"><span><Volume2 size={14} /> Lekeverés</span>
-        <Seconds label="Lekeverés hossza" value={fadeLength('fadeOut')} min={0} max={duration} disabled={!clip}
+      <label className="field"><span><Volume2 size={14} /> {t("Lekeverés")}</span>
+        <Seconds label={t("Lekeverés hossza")} value={fadeLength('fadeOut')} min={0} max={duration} disabled={!clip}
           onChange={(value) => { if (value !== fadeLength('fadeOut')) onFade('fadeOut', value); }} />
       </label>
     </div>
@@ -143,13 +143,13 @@ export function AudioMeters({ readLevels, playing }) {
     }
     return () => cancelAnimationFrame(frame);
   }, [playing, readLevels]);
-  return <aside className="audio-meter" aria-label="Sztereó hangerőszint" title="Digitális csúcsszint (dBFS)">
+  return <aside className="audio-meter" aria-label={t("Sztereó hangerőszint")} title={t("Digitális csúcsszint (dBFS)")}>
     <div className="audio-meter-display" aria-hidden="true">
       <div className="audio-meter-scale"><span>0</span><span>−20</span><span>−40</span><span>−60</span></div>
       {meterLabels.map((label, index) => <div key={label} className="audio-meter-rail" ref={(rail) => { rails.current[index] = rail; }}>
         {Array.from({ length: meterSteps }, (_, segment) => <i key={segment} />)}
       </div>)}
     </div>
-    <span className="audio-meter-legend" aria-hidden="true">B&nbsp; J</span>
+    <span className="audio-meter-legend" aria-hidden="true">{t("B J")}</span>
   </aside>;
 }

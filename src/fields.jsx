@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { lazy, Suspense, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
@@ -22,7 +23,7 @@ export function Color({ value, onChange, label }) {
 export function GradientPalette({ value, onChange }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="button add-gradient-color" aria-haspopup="dialog" onClick={() => setOpen(true)}>Színátmenet generálása</button>
+    <button type="button" className="button add-gradient-color" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Színátmenet generálása")}</button>
     {open && <Suspense fallback={null}>
       <ColorPalette value={value.stops[0].color} initialGradient={value} onApply={(color) => onChange({
         stops: value.stops.map((stop, index) => index ? stop : { ...stop, color }),
@@ -42,5 +43,5 @@ export function Seconds({ value, onChange, max, min = 0.1, label, placeholder, t
     onChange(next);
   }
   return <span className="unit-field"><input inputMode="decimal" type="number" min={min} max={max} step="0.1" value={draft ?? String(value ?? '')} aria-label={label} placeholder={placeholder} title={title} disabled={disabled}
-    onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /><span>mp</span></span>;
+    onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /><span>{t("mp")}</span></span>;
 }
