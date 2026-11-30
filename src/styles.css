@@ -254,7 +254,7 @@ kbd { display: inline-block; font: 11px 'Inter Variable', sans-serif; white-spac
 .node-render { --reflection: 58%; }
 .node-video { --reflection: 75%; }
 .node-header::after, .node-card::after { content: ''; position: absolute; bottom: -1px; left: 2%; width: 96%; height: 1px; background: radial-gradient(ellipse 37% 150% at var(--reflection) 50%, #fffbec 0%, #efe7dd79 27%, #dddde538 51%, transparent 94%); pointer-events: none; }
-.node-header strong { flex: 1; white-space: nowrap; font-size: 16px; font-weight: 650; letter-spacing: -.027em; text-shadow: 0 1px 2px #10131888; }
+.node-header strong { flex: 1; white-space: nowrap; font-size: 16px; font-weight: 650; letter-spacing: -.027em; text-transform: uppercase; text-shadow: 0 1px 2px #10131888; }
 .chrome-icon { flex: none; position: relative; width: 27px; height: 27px; filter: drop-shadow(0 2px 2px #111216bf) drop-shadow(0 1px 1px #0006); }
 .chrome-icon > span { position: absolute; display: block; }
 .chrome-text > span { inset: 0; }
