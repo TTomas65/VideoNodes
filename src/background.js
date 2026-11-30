@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { defaultPattern, paintBackgroundPattern, readBackgroundPattern } from './background-patterns';
+import { imageEffectMoves, prepareImageBackground, readImageEffect } from './background-image-effects.js';
 
 export const gradientShapes = { linear: 'Lineáris', radial: 'Radiális', lights: 'Fényfoltok' };
 export const gradientMotion = { still: 'Statikus', rotate: 'Forgatás', drift: 'Sodródás', pulse: 'Pulzálás' };
@@ -38,6 +39,7 @@ function readGradient(value = {}) {
 
 export function readBackground(value) {
   const image = value.image;
+  const imageEffect = readImageEffect(value.imageEffect);
   if (image != null && (typeof image.src !== 'string' || image.src.length > maxImageData || !/^data:image\/(?:webp|png|jpeg);base64,[\w+/=]+$/.test(image.src))) {
     throw new Error('A projekt érvénytelen háttérképet tartalmaz.');
   }
@@ -46,6 +48,7 @@ export function readBackground(value) {
     gradient: readGradient(value.gradient),
     ...(value.mode === 'pattern' || value.pattern ? { pattern: readBackgroundPattern(value.pattern) } : {}),
     image: image ? { src: image.src, name: typeof image.name === 'string' ? image.name.slice(0, 120) : t('Háttérkép') } : null,
+    ...(imageEffect && { imageEffect }),
     fit: Object.hasOwn(imageFits, value.fit) ? value.fit : defaultBackground.fit,
     x: range(value.x, 0, 100, defaultBackground.x), y: range(value.y, 0, 100, defaultBackground.y),
     zoom: range(value.zoom, 100, 220, defaultBackground.zoom), opacity: range(value.opacity, 0, 100, defaultBackground.opacity),
@@ -83,9 +86,14 @@ export async function prepareImage(file) {
   }
 }
 
-export const movingBackground = (background) => background?.mode === 'pattern'
-  ? (background.pattern ?? defaultPattern).animated
-  : background?.mode === 'gradient' && background.gradient.motion !== 'still';
+export function movingBackground(background) {
+  if (background?.mode === 'pattern') {
+    const pattern = background.pattern ?? defaultPattern;
+    return pattern.animated && pattern.speed !== 0;
+  }
+  if (background?.mode === 'image') return Boolean(background.image) && imageEffectMoves(background.imageEffect);
+  return background?.mode === 'gradient' && background.gradient.motion !== 'still';
+}
 export const usableBackground = (background) => background && (background.mode !== 'image' || Boolean(background.image));
 export const backgroundImageSources = (backgrounds) => [...new Set(backgrounds.flatMap((background) =>
   background?.mode === 'image' && background.image ? [background.image.src] : []))];
@@ -96,20 +104,7 @@ export function paintBackground(ctx, width, height, background, image, time) {
     return;
   }
   if (background.mode === 'image') {
-    ctx.fillStyle = background.matte;
-    ctx.fillRect(0, 0, width, height);
-    if (!image) return;
-    const iw = image.naturalWidth;
-    const ih = image.naturalHeight;
-    const ratios = [width / iw, height / ih];
-    const fit = background.fit === 'contain' ? Math.min(...ratios) : Math.max(...ratios);
-    const zoom = background.zoom / 100;
-    const w = (background.fit === 'stretch' ? width : iw * fit) * zoom;
-    const h = (background.fit === 'stretch' ? height : ih * fit) * zoom;
-    ctx.save();
-    ctx.globalAlpha = background.opacity / 100;
-    ctx.drawImage(image, (width - w) * background.x / 100, (height - h) * background.y / 100, w, h);
-    ctx.restore();
+    prepareImageBackground(ctx, width, height, background, image)(time);
     return;
   }
 

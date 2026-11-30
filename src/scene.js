@@ -1,4 +1,5 @@
 import { movingBackground, paintBackground, usableBackground } from './background';
+import { prepareImageBackground } from './background-image-effects.js';
 import { sceneAt, sceneTime } from './timeline';
 import { drawTransition } from './transitions';
 import { graphemeSegments } from './caption-format';
@@ -46,6 +47,7 @@ function prepareBackdrop(canvas, background, image) {
     context.fillStyle = '#000';
     context.fillRect(0, 0, width, height);
   };
+  if (background.mode === 'image') return prepareImageBackground(context, width, height, background, image);
   if (movingBackground(background)) return (time) => paintBackground(context, width, height, background, image, time);
   const backdrop = document.createElement('canvas');
   backdrop.width = width;

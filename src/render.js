@@ -2,6 +2,7 @@ import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { makeTimelineScene } from './scene';
 import { formats, resolutions } from './project';
 import { backgroundImageSources, loadImage, movingBackground } from './background';
+import { backgroundPatternLoads } from './background-patterns';
 import { captionFrameRanges } from './timeline';
 import { loadCaptionFonts } from './caption-fonts';
 import { localizedError, message } from './i18n.js';
@@ -32,16 +33,33 @@ const capture = (canvas) => new Promise((resolve, reject) => {
 });
 
 export async function renderVideo(timeline, settings, report) {
+  const started = performance.now();
+  let preparedFrames = 0;
+  let preparationMs = 0;
+  async function prepareFrame(work) {
+    const start = performance.now();
+    const result = await work();
+    preparationMs += performance.now() - start;
+    preparedFrames += 1;
+    return result;
+  }
+
   const clips = timeline.audio.filter(({ start, end }) => end > start);
-  const video = await renderPicture(timeline, settings, clips.length
+  let blob = await renderPicture(timeline, settings, clips.length
     ? (status) => report({ ...status, progress: status.progress * .92 })
-    : report);
-  if (!clips.length) return video;
-  if (settings.format === 'mp4') return encodeSoundtrack(video, clips, timeline, settings, report);
-  const audio = await encodeSoundtrack(null, clips, timeline, settings, report);
-  const { muxWebmAudio } = await import('./webm');
-  report({ progress: 99, phase: 'WebM összeillesztése', prepared: timeline.frameCount, encoded: timeline.frameCount });
-  return muxWebmAudio(video, audio);
+    : report, prepareFrame);
+  if (clips.length && settings.format === 'mp4') {
+    blob = await encodeSoundtrack(blob, clips, timeline, settings, report);
+  } else if (clips.length) {
+    const audio = await encodeSoundtrack(null, clips, timeline, settings, report);
+    const { muxWebmAudio } = await import('./webm');
+    report({ progress: 99, phase: 'WebM összeillesztése', prepared: timeline.frameCount, encoded: timeline.frameCount });
+    blob = await muxWebmAudio(blob, audio);
+  }
+  return { blob, stats: {
+    format: settings.format, resolution: settings.resolution, fps: settings.fps,
+    preparedFrames, preparationMs, outputFrames: timeline.frameCount, totalMs: performance.now() - started,
+  } };
 }
 
 async function encodeSoundtrack(video, clips, timeline, settings, report) {
@@ -109,11 +127,13 @@ async function encodeSoundtrack(video, clips, timeline, settings, report) {
   }
 }
 
-async function renderPicture(timeline, settings, report) {
-  const sources = backgroundImageSources(timeline.scenes.map(({ background }) => background));
+async function renderPicture(timeline, settings, report, prepareFrame) {
+  const backgrounds = timeline.scenes.map(({ background }) => background);
+  const sources = backgroundImageSources(backgrounds);
   const [imageEntries] = await Promise.all([
     Promise.all(sources.map(async (src) => [src, await loadImage(src)])),
     loadCaptionFonts(timeline.scenes.map(({ text }) => text)),
+    ...backgroundPatternLoads(backgrounds),
   ]);
   const { width, height } = resolutions[settings.resolution];
   const { container, mime } = formats[settings.format];
@@ -132,7 +152,7 @@ async function renderPicture(timeline, settings, report) {
   const needsFrame = (index) => frameRanges.some(({ start, end }) => start <= index && index < end);
   if (settings.format === 'webm') {
     const { encodeWebm } = await import('./webm');
-    return encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report });
+    return encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
   }
   await loadEngine();
   const captureFrames = Math.max(...frameRanges.map(({ end }) => end));
@@ -151,8 +171,10 @@ async function renderPicture(timeline, settings, report) {
     let lastFrame;
     for (let index = 0; index < captureFrames; index += 1) {
       if (needsFrame(index)) {
-        draw(index / settings.fps);
-        lastFrame = await capture(canvas);
+        lastFrame = await prepareFrame(() => {
+          draw(index / settings.fps);
+          return capture(canvas);
+        });
       }
       frames.push(lastFrame);
       if (index % 4 === 0) report({ progress: 7 + 44 * (index + 1) / captureFrames, phase: 'Képkockák előállítása', prepared: index + 1 });

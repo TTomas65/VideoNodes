@@ -1,13 +1,17 @@
-import { formatNumber, t } from './i18n';
+import { countLabel, formatNumber, t } from './i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Image, ImagePlus, Palette, Pause, Play, Plus, Trash2, X } from 'lucide-react';
-import { gradientMotion, gradientShapes, imageFits, prepareImage, presets } from './background';
+import { Contrast, Focus, Grid3X3, Image, ImagePlus, Palette, Pause, Play, Plus, RotateCcw, Sparkles, Sun, Trash2, Waves, X, ZoomIn } from 'lucide-react';
+import { gradientMotion, gradientShapes, imageFits, loadImage, movingBackground, prepareImage, presets } from './background';
+import { defaultImageEffect, imageEffectMoves, imageEffectOptions, imageEffects, prepareImageBackground } from './background-image-effects';
+import { imageGridTiming } from './background-image-grid';
 import { backgroundPattern, backgroundPatternLabel, backgroundPatterns, defaultPattern, readBackgroundPattern } from './background-patterns';
 import { Color, GradientPalette, Seconds, Select } from './fields';
 import { Preview } from './preview';
 import { resolutions } from './project';
 import { RangeInput } from './range-input';
+import { backgroundCapabilityIssue } from './browser-capabilities';
+import { CapabilityWarning } from './system-diagnostics';
 
 function Slider({ label, unit = '%', min = 0, max = 100, step = 1, value, onChange, disabled }) {
   return <label className="background-slider">
@@ -16,7 +20,7 @@ function Slider({ label, unit = '%', min = 0, max = 100, step = 1, value, onChan
   </label>;
 }
 
-function BackgroundImageFields({ data, set, onImage }) {
+function BackgroundImageUpload({ data, onImage }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const input = useRef(null);
@@ -37,28 +41,31 @@ function BackgroundImageFields({ data, set, onImage }) {
   }
 
   return <>
-      <input type="file" hidden ref={input} accept="image/*,.avif,.webp,.svg,.bmp" onChange={upload} />
-      {data.image && <div className="background-image-name"><Image size={14} /><span title={data.image.name}>{data.image.name}</span>
-        <button type="button" className="icon-button" title={t("Háttérkép eltávolítása")} aria-label={t("Háttérkép eltávolítása")} disabled={uploading} onClick={() => { onImage(null); setError(''); }}><Trash2 size={14} /></button>
-      </div>}
-      <button type="button" className="button" disabled={uploading} onClick={() => input.current.click()}><ImagePlus size={15} /> {uploading ? t("Kép előkészítése…") : data.image ? t("Kép cseréje") : t("Kép feltöltése")}</button>
-      {error && <p className="background-error" role="alert">{t(error)}</p>}
-      {data.image && <>
-        <label className="field">{t("Illesztés")}<Select aria-label={t("Kép illesztése")} value={data.fit} onChange={(event) => set('fit', event.target.value)}>
-          {Object.entries(imageFits).map(([value, name]) => <option key={value} value={value}>{t(name)}</option>)}
-        </Select></label>
-        <div className="fields-two">
-          <Slider label={t("Vízszintes")} value={data.x} onChange={(value) => set('x', value)} />
-          <Slider label={t("Függőleges")} value={data.y} onChange={(value) => set('y', value)} />
-        </div>
-        <Slider label={t("Nagyítás")} min={100} max={220} value={data.zoom} onChange={(value) => set('zoom', value)} />
-        <Slider label={t("Átlátszatlanság")} value={data.opacity} onChange={(value) => set('opacity', value)} />
-        <label className="field field-inline">{t("Alapszín")}<Color label={t("Kép alapszíne")} value={data.matte} onChange={(value) => set('matte', value)} /></label>
-      </>}
+    <input type="file" hidden ref={input} accept="image/*,.avif,.webp,.svg,.bmp" onChange={upload} />
+    {data.image && <div className="background-image-name"><Image size={14} /><span title={data.image.name}>{data.image.name}</span>
+      <button type="button" className="icon-button" title={t("Háttérkép eltávolítása")} aria-label={t("Háttérkép eltávolítása")} disabled={uploading} onClick={() => { onImage(null); setError(''); }}><Trash2 size={14} /></button>
+    </div>}
+    <button type="button" className="button" disabled={uploading} onClick={() => input.current.click()}><ImagePlus size={15} /> {uploading ? t("Kép előkészítése…") : data.image ? t("Kép cseréje") : t("Kép feltöltése")}</button>
+    {error && <p className="background-error" role="alert">{t(error)}</p>}
   </>;
 }
 
-export function BackgroundFields({ data, settings, set, onImage, editing, onEdit, onClose }) {
+function BackgroundImagePlacement({ data, set }) {
+  return <>
+    <label className="field">{t("Illesztés")}<Select aria-label={t("Kép illesztése")} value={data.fit} onChange={(event) => set('fit', event.target.value)}>
+      {Object.entries(imageFits).map(([value, name]) => <option key={value} value={value}>{t(name)}</option>)}
+    </Select></label>
+    <div className="fields-two">
+      <Slider label={t("Vízszintes")} value={data.x} onChange={(value) => set('x', value)} />
+      <Slider label={t("Függőleges")} value={data.y} onChange={(value) => set('y', value)} />
+    </div>
+    <Slider label={t("Nagyítás")} min={100} max={220} value={data.zoom} onChange={(value) => set('zoom', value)} />
+    <Slider label={t("Átlátszatlanság")} value={data.opacity} onChange={(value) => set('opacity', value)} />
+    <label className="field field-inline">{t("Alapszín")}<Color label={t("Kép alapszíne")} value={data.matte} onChange={(value) => set('matte', value)} /></label>
+  </>;
+}
+
+export function BackgroundFields({ data, settings, capabilities, set, onImage, editing, onEdit, onClose }) {
   const imageMode = data.mode === 'image';
   const patternMode = data.mode === 'pattern';
   const pattern = data.pattern ?? defaultPattern;
@@ -66,17 +73,23 @@ export function BackgroundFields({ data, settings, set, onImage, editing, onEdit
     <label className="field">{t("Háttér típusa")}<Select aria-label={t("Háttér típusa")} value={data.mode} onChange={(event) => set('mode', event.target.value)}>
       <option value="gradient">{t("Színátmenet és animáció")}</option><option value="pattern">{t("Generált minták")}</option><option value="image">{t("Képfeltöltés")}</option>
     </Select></label>
-    {(!imageMode || data.image) && <div className="background-thumbnail"><Preview settings={settings} background={data} time={0} size={320} label={t("Háttér bélyegképe")} /></div>}
-    {imageMode ? <BackgroundImageFields data={data} set={set} onImage={onImage} /> :
+    {(!imageMode || data.image) && !backgroundCapabilityIssue(data, capabilities)?.blocking && <div className="background-thumbnail"><Preview settings={settings} background={data} time={0} size={320} label={t("Háttér bélyegképe")} /></div>}
+    {imageMode ? <>
+      <BackgroundImageUpload data={data} onImage={onImage} />
+      {data.image && <div className="background-summary">
+        <span>{t(imageEffects[data.imageEffect?.effect ?? 'none'].label)}</span>
+        <span>{movingBackground(data) ? t("Animált") : t("Statikus")}</span>
+      </div>}
+    </> :
       <div className="background-summary">
         <span>{patternMode ? backgroundPatternLabel(pattern) : t(gradientShapes[data.gradient.shape])}</span>
         <span>{patternMode ? (pattern.animated ? t("Animált") : t("Statikus")) : t(gradientMotion[data.gradient.motion])}</span>
       </div>}
     <button type="button" className="button" aria-haspopup="dialog" onClick={onEdit}><Palette size={15} /> {t("Háttér szerkesztése")}</button>
     {editing && (imageMode
-      ? <BackgroundImageDialog value={data} settings={settings} set={set} onImage={onImage} onClose={onClose} />
+      ? <BackgroundImageDialog value={data} settings={settings} onImage={onImage} onClose={onClose} />
       : patternMode
-        ? <PatternDialog value={pattern} settings={settings} onApply={(next) => set('pattern', next)} onClose={onClose} />
+        ? <PatternDialog value={pattern} settings={settings} capabilities={capabilities} onApply={(next) => set('pattern', next)} onClose={onClose} />
         : <GradientDialog value={data.gradient} settings={settings} onApply={(gradient) => set('gradient', gradient)} onClose={onClose} />)}
   </>;
 }
@@ -99,13 +112,15 @@ function GradientMonitor({ background, settings, running, size }) {
   return <Preview settings={settings} background={background} time={time} size={size} label={t("Háttér élő előnézete")} />;
 }
 
-function BackgroundDialog({ background, summary, moving, size = 960, settings, onApply, onClose, children }) {
+function BackgroundDialog({ background, summary, moving, size = 960, settings, previewIssue, onApply, onClose, children }) {
   const dialog = useRef(null);
   const title = useId();
   const [paused, setPaused] = useState(false);
   const { width, height } = resolutions[settings.resolution];
+  const imageEffect = background.imageEffect?.effect;
+  const gridBlackout = imageEffect === 'grid' && background.imageEffect.tuning?.grid?.blackout === true;
   useEffect(() => { dialog.current.showModal(); }, []);
-  useEffect(() => { setPaused(false); }, [moving, background.gradient?.motion, background.pattern?.id, background.pattern?.style]);
+  useEffect(() => { setPaused(false); }, [moving, background.gradient?.motion, background.pattern?.id, background.pattern?.style, imageEffect, gridBlackout]);
 
   return createPortal(<dialog ref={dialog} className="gradient-dialog" aria-labelledby={title} onClose={onClose}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
@@ -115,7 +130,9 @@ function BackgroundDialog({ background, summary, moving, size = 960, settings, o
     <div className="gradient-workspace">
       <div className="gradient-preview">
         <div className="gradient-preview-bar"><strong>{t("Élő előnézet")}</strong><span>{width} × {height}</span></div>
-        <div className="gradient-surface"><GradientMonitor background={background} settings={settings} running={moving && !paused} size={size} /></div>
+        <div className="gradient-surface">{previewIssue?.blocking ? <CapabilityWarning issue={previewIssue} />
+          : <GradientMonitor key={gridBlackout ? 'grid-blackout' : imageEffect} background={background} settings={settings}
+            running={moving && !paused} size={size} />}</div>
         <div className="gradient-preview-footer"><span>{summary}</span>
           <button type="button" className="icon-button" disabled={!moving} aria-label={paused ? t("Animáció folytatása") : t("Animáció szüneteltetése")} title={paused ? t("Folytatás") : t("Szünet")} onClick={() => setPaused(!paused)}>{paused ? <Play size={15} /> : <Pause size={15} />}</button>
         </div>
@@ -127,8 +144,122 @@ function BackgroundDialog({ background, summary, moving, size = 960, settings, o
   </dialog>, document.body);
 }
 
-function BackgroundImageDialog({ value, settings, set, onImage, onClose }) {
+const effectIcons = { none: Image, zoom: ZoomIn, wave: Waves, light: Sun, mono: Contrast, grid: Grid3X3, focus: Focus, glints: Sparkles };
+
+function ImageEffectGallery({ background, selected, onSelect }) {
+  const canvases = useRef({});
+  const progress = useRef(.48);
+  const [running, setRunning] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [loaded, setLoaded] = useState(null);
+  const imageSource = background.image?.src;
+  const image = loaded?.src === imageSource ? loaded?.image : null;
+  const { fit, x, y, zoom, opacity, matte } = background;
+  useEffect(() => {
+    let active = true;
+    if (imageSource) loadImage(imageSource).then((image) => {
+      if (active) setLoaded({ src: imageSource, image });
+    }).catch(() => {});
+    else setLoaded(null);
+    return () => { active = false; };
+  }, [imageSource]);
+
+  useEffect(() => {
+    if (!image) return;
+    const previews = Object.entries(canvases.current).flatMap(([effect, canvas]) => {
+      if (!canvas) return [];
+      const imageEffect = { effect, tuning: {} };
+      const sample = { fit, x, y, zoom, opacity, matte, imageEffect };
+      const draw = prepareImageBackground(canvas.getContext('2d'), canvas.width, canvas.height, sample, image);
+      const period = imageEffectOptions(imageEffect).period;
+      draw((period ?? 0) * progress.current);
+      return imageEffectMoves(imageEffect) ? [{ draw, period }] : [];
+    });
+    if (!running) return;
+    const start = performance.now() - progress.current * 4000;
+    const timer = setInterval(() => {
+      progress.current = (performance.now() - start) / 4000;
+      for (const { draw, period } of previews) draw(progress.current * period);
+    }, 65);
+    return () => clearInterval(timer);
+  }, [image, fit, x, y, zoom, opacity, matte, running]);
+
+  return <section>
+    <div className="image-effects-heading">
+      <h3>{t('Képeffektek')}</h3>
+      <button className="icon-button" type="button" disabled={!image} onClick={() => setRunning(!running)}
+        aria-label={running ? t('Mozgásminták szüneteltetése') : t('Mozgásminták lejátszása')}>
+        {running ? <Pause size={15} /> : <Play size={15} />}
+      </button>
+    </div>
+    <div className="image-effect-gallery" role="group" aria-label={t('Képeffektek')}>
+      {Object.entries(imageEffects).map(([id, { label }]) => {
+        const Icon = effectIcons[id];
+        return <button key={id} className="image-effect-tile" type="button" aria-pressed={id === selected}
+          onClick={() => onSelect(id)}>
+          <span className="image-effect-sample" aria-hidden="true">
+            {image && <canvas width={144} height={81} ref={(canvas) => { canvases.current[id] = canvas; }} />}
+            <span className="image-effect-icon"><Icon size={image ? 13 : 20} /></span>
+          </span>
+          <span>{t(label)}</span>
+        </button>;
+      })}
+    </div>
+  </section>;
+}
+
+function ImageEffectControls({ value, settings, onChange }) {
+  const { effect, tuning } = value;
+  const { label, fields } = imageEffects[effect];
+  if (!fields.length) return null;
+  const options = imageEffectOptions(value);
+  const { width, height } = resolutions[settings.resolution];
+  const sequence = options.blackout ? imageGridTiming(width, height, options) : null;
+  const update = (key, value) => onChange({ effect, tuning: { ...tuning, [effect]: { ...tuning[effect], [key]: value } } });
+  return <section>
+    <div className="image-effects-heading"><h3>{t(label)}</h3>
+      <button className="icon-button" type="button" aria-label={t('Effekt alapértékei')} onClick={() => {
+        const next = { ...tuning };
+        delete next[effect];
+        onChange({ effect, tuning: next });
+      }}><RotateCcw size={15} /></button>
+    </div>
+    {fields.map(({ key, label, min, max, step, unit, choices, color, style, toggle, requiresBlackout }) => {
+      if ((style && options.style !== style) || (requiresBlackout && !sequence) ||
+          (key === 'period' && options.motion === 'still' && !sequence)) return null;
+      const change = (next) => update(key, next);
+      if (toggle) return <label className="pattern-toggle" key={key}>
+        <input type="checkbox" checked={options[key]} onChange={(event) => change(event.target.checked)} />{t(label)}
+      </label>;
+      if (choices) return <label className="field" key={key}>{t(label)}
+        <Select aria-label={t(label)} value={options[key]} onChange={(event) => change(event.target.value)}>
+          {Object.entries(choices).map(([value, name]) => <option key={value} value={value}>{t(name)}</option>)}
+        </Select>
+      </label>;
+      if (color) return <label className="field field-inline" key={key}>{t(label)}
+        <Color label={t(label)} value={options[key]} onChange={change} />
+      </label>;
+      if (key === 'period') {
+        const periodLabel = t(sequence ? 'Rács animációs ideje' : label);
+        return <label className="field field-inline" key={key}>{periodLabel}
+          <Seconds label={periodLabel} min={min} max={max} value={options[key]} onChange={change} />
+        </label>;
+      }
+      if (key === 'restoreAfter') return <Slider key={key} label={t(label)} unit="" min={1} max={sequence.count}
+        value={sequence.restoreAfter} onChange={change} />;
+      if (key === 'cellSeconds') return <Slider key={key} label={t(label)} unit={` ${t('mp')}`}
+        value={options[key]} min={min} max={max} step={step} onChange={change} />;
+      return <Slider key={key} label={t(label)} unit={unit} value={options[key]} min={min} max={max} step={step} onChange={change} />;
+    })}
+    {sequence && <div className="background-summary">
+      <span>{countLabel(sequence.count, '{0} mező', '{0} mező (többes)')}</span>
+      <span>{t('Teljes ciklus · {0} mp', formatNumber(sequence.duration, { maximumFractionDigits: 2 }))}</span>
+    </div>}
+  </section>;
+}
+
+function BackgroundImageDialog({ value, settings, onImage, onClose }) {
   const [draft, setDraft] = useState(value);
+  const effect = draft.imageEffect ?? defaultImageEffect;
   const [error, setError] = useState('');
   const tune = (key, next) => {
     setError('');
@@ -137,20 +268,25 @@ function BackgroundImageDialog({ value, settings, set, onImage, onClose }) {
 
   function apply() {
     try {
-      if (draft.image !== value.image) onImage(draft.image);
-      for (const key of ['fit', 'x', 'y', 'zoom', 'opacity', 'matte']) {
-        if (draft[key] !== value[key]) set(key, draft[key]);
-      }
+      const settings = Object.fromEntries(['fit', 'x', 'y', 'zoom', 'opacity', 'matte', 'imageEffect']
+        .filter((key) => draft[key] !== value[key]).map((key) => [key, draft[key]]));
+      if (draft.image !== value.image || Object.keys(settings).length) onImage(draft.image, settings);
     } catch (issue) {
       setError(issue.uiMessage ?? issue.message);
       return false;
     }
   }
 
-  return <BackgroundDialog background={draft} settings={settings} summary={draft.image?.name ?? t("Képfeltöltés")} moving={false} onApply={apply} onClose={onClose}>
-    <section><h3>{t("Háttérkép")}</h3><BackgroundImageFields data={draft} set={tune} onImage={(image) => tune('image', image)} />
+  return <BackgroundDialog background={draft} settings={settings} summary={draft.image ? t(imageEffects[effect.effect].label) : t("Képfeltöltés")}
+    moving={movingBackground(draft)} onApply={apply} onClose={onClose}>
+    <section><h3>{t("Háttérkép")}</h3><BackgroundImageUpload data={draft} onImage={(image) => tune('image', image)} />
       {error && <p className="background-error" role="alert">{t(error)}</p>}
     </section>
+    <ImageEffectGallery background={draft} selected={effect.effect} onSelect={(next) => {
+      if (next !== effect.effect) tune('imageEffect', { ...effect, effect: next });
+    }} />
+    <ImageEffectControls value={effect} settings={settings} onChange={(next) => tune('imageEffect', next)} />
+    {draft.image && <section><h3>{t('Kép elhelyezése')}</h3><BackgroundImagePlacement data={draft} set={tune} /></section>}
   </BackgroundDialog>;
 }
 
@@ -210,27 +346,33 @@ function GradientDialog({ value, settings, onApply, onClose }) {
   </BackgroundDialog>;
 }
 
-const templateTiles = Object.values(backgroundPatterns).map(({ id, label, styles }) => {
+const templateTiles = Object.values(backgroundPatterns).map(({ id, label, styles, family }) => {
   const background = { mode: 'pattern', pattern: readBackgroundPattern({ id }) };
-  return { id, label, background, styles: styles.length ? [
+  return { id, label, background, family, styles: styles.length ? [
     { id: 'original', label: t("Eredeti beállítás"), background },
     ...styles.map(({ id: style, label }) => ({
       id: style, label, background: { mode: 'pattern', pattern: readBackgroundPattern({ id, style }) },
     })),
   ] : [] };
 });
+const generatedTiles = templateTiles.filter(({ family }) => !family);
+const vantaTiles = templateTiles.filter(({ family }) => family === 'vanta');
 
-function PatternTiles({ items, selected, settings, onSelect }) {
+function PatternTiles({ items, selected, settings, capabilities, onSelect }) {
   return <div className="pattern-library">
-    {items.map(({ id, label, background }) => <button key={id} type="button" className="button"
+    {items.map(({ id, label, background }) => {
+      const issue = backgroundCapabilityIssue(background, capabilities);
+      return <button key={id} type="button" className="button" title={issue?.blocking ? t(issue.notice) : undefined}
       aria-label={t(label)} aria-pressed={selected === id} onClick={() => { if (selected !== id) onSelect(background.pattern); }}>
-      <Preview settings={settings} background={background} time={0} size={144} />
+      {issue?.blocking ? <div className="pattern-unavailable" aria-hidden="true"><Image size={14} /></div>
+        : <Preview settings={settings} background={background} time={0} size={144} />}
       <span>{t(label)}</span>
-    </button>)}
+      </button>;
+    })}
   </div>;
 }
 
-function PatternDialog({ value, settings, onApply, onClose }) {
+function PatternDialog({ value, settings, capabilities, onApply, onClose }) {
   const [draft, setDraft] = useState(value);
   const template = backgroundPattern(draft);
   const styles = templateTiles.find(({ id }) => id === template.id).styles;
@@ -240,10 +382,16 @@ function PatternDialog({ value, settings, onApply, onClose }) {
     setDraft((old) => ({ ...old, [key]: old[key].map((item, i) => i === index ? next : item) }));
   }
 
-  return <BackgroundDialog background={{ mode: 'pattern', pattern: draft }} settings={settings} moving={draft.animated} size={640}
+  const background = { mode: 'pattern', pattern: draft };
+  const issue = backgroundCapabilityIssue(background, capabilities);
+  return <BackgroundDialog background={background} settings={settings} moving={draft.animated && !issue?.blocking} size={640} previewIssue={issue}
     summary={`${backgroundPatternLabel(draft)} · ${draft.animated ? t("Animált") : t("Statikus")}`} onApply={() => onApply(draft)} onClose={onClose}>
+    <section><h3>Vanta.js</h3>
+      {issue && !issue.blocking && <CapabilityWarning issue={issue} />}
+      <PatternTiles items={vantaTiles} selected={draft.id} settings={settings} capabilities={capabilities} onSelect={setDraft} />
+    </section>
     <section><h3>{t("Generált minták")}</h3>
-      <PatternTiles items={templateTiles} selected={draft.id} settings={settings} onSelect={setDraft} />
+      <PatternTiles items={generatedTiles} selected={draft.id} settings={settings} onSelect={setDraft} />
     </section>
     {styles.length > 0 && <section><h3>{t("Stílusok")}</h3>
       <PatternTiles items={styles} selected={draft.style ?? 'original'} settings={settings} onSelect={setDraft} />
@@ -251,7 +399,7 @@ function PatternDialog({ value, settings, onApply, onClose }) {
     <section><h3>{t("Színek")}</h3>
       {template.colorLabels.map((label, index) => <div key={label} className="pattern-color">
         <Color label={t(label)} value={draft.colors[index]} onChange={(next) => setColor('colors', index, next)} />
-        {index === 0 ? <span>{t(label)}</span> : <Slider label={t('{0} erőssége', t(label))} min={0} max={1} step={0.01} unit=""
+        {index === 0 || template.colorStrength === false ? <span>{t(label)}</span> : <Slider label={t('{0} erőssége', t(label))} min={0} max={1} step={0.01} unit=""
           value={draft.lightOpacity[index - 1]} onChange={(next) => setColor('lightOpacity', index - 1, next)} />}
       </div>)}
     </section>

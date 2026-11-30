@@ -19,6 +19,8 @@ import { RangeInput } from './range-input';
 import { SignalSpark } from './signal-spark';
 import { usePlaybackFocus } from './playback';
 import { useTimelineAudio } from './timeline-audio';
+import { cardCapabilityIssue } from './browser-capabilities';
+import { CapabilityWarning } from './system-diagnostics';
 
 const TransitionDialog = lazy(() => import('./transition-dialog'));
 const CaptionEditor = lazy(() => import('./caption-editor'));
@@ -38,8 +40,8 @@ function ChromeIcon({ type }) {
   return <span className={`chrome-icon chrome-${type}`} aria-hidden="true"><span /><span /><span /></span>;
 }
 
-function Card({ id, type, selected, children, input, output, ports }) {
-  const { deleteNode, resizeNode, nodes, edges } = useContext(GraphContext);
+function Card({ id, type, selected, children, input, output, ports, videoFormat, renderAudio }) {
+  const { deleteNode, resizeNode, nodes, edges, capabilities } = useContext(GraphContext);
   const incoming = new Set(edges.filter((edge) => edge.target === id).map((edge) => edge.targetHandle ?? null));
   const outgoing = edges.some((edge) => edge.source === id);
   const inputHandle = type === 'text' ? backgroundPort : null;
@@ -53,7 +55,9 @@ function Card({ id, type, selected, children, input, output, ports }) {
   const minWidth = minCardWidths[type];
   const maxWidth = cardMaxWidth(type);
   const hasMaximum = Number.isFinite(maxWidth);
-  const width = nodes.find((node) => node.id === id)?.width ?? cardWidths[type];
+  const node = nodes.find((node) => node.id === id);
+  const width = node?.width ?? cardWidths[type];
+  const compatibility = cardCapabilityIssue(type, node?.data, capabilities, { videoFormat, renderAudio });
   return <article className={`node-card node-${type}${selected ? ' is-selected' : ''}`} aria-label={t(label[type])}>
     <header className="node-header"><ChromeIcon type={type} /><strong>{t(label[type])}</strong>
       <button type="button" className="icon-button node-close nodrag" title={t("{0} törlése", t(label[type]))} aria-label={t("{0} törlése", t(label[type]))} onClick={() => deleteNode(id)}><X size={15} /></button>
@@ -62,7 +66,7 @@ function Card({ id, type, selected, children, input, output, ports }) {
       {inputName ? inputPort(inputHandle, inputName) : <span />}
       {outputPort}
     </div>}
-    <div className="node-body nodrag nowheel">{children}</div>
+    <div className="node-body nodrag nowheel"><CapabilityWarning issue={compatibility} />{children}</div>
     <NodeResizeControl className="card-resize nodrag" position="bottom-right" resizeDirection="horizontal" minWidth={minWidth} maxWidth={hasMaximum ? maxWidth : undefined} autoScale={false}>
       <button type="button" className="resize-grip" aria-label={type === 'video' ? t("Videókártya méretezése") : t("{0} kártya méretezése", t(label[type]))}
         title={t("Húzd a kártya méretezéséhez, vagy használd a nyílbillentyűket")} onKeyDown={(event) => {
@@ -126,7 +130,7 @@ function TextNode({ id, data, selected, width }) {
       })}
     </div>
     <div className="node-dialog-actions">
-      <button type="button" className="button text-preview-button" aria-haspopup="dialog" disabled={!data.text.trim()} onClick={() => setPreviewOpen(true)}>
+      <button type="button" className="button" aria-haspopup="dialog" disabled={!data.text.trim()} onClick={() => setPreviewOpen(true)}>
         <Eye size={15} /> {t("Előnézet")}</button>
       <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> {t("Szövegek szerkesztése")}</button>
     </div>
@@ -143,10 +147,10 @@ function TextNode({ id, data, selected, width }) {
 }
 
 function BackgroundNode({ id, data, selected }) {
-  const { nodes, edges, updateNode, updateImage, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
+  const { nodes, edges, capabilities, updateNode, updateImage, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
   const settings = outgoingRender(id, nodes, edges)?.data ?? defaults.render;
   return <Card id={id} type="background" selected={selected} output={t("Háttér")}>
-    <BackgroundFields data={data} settings={settings} set={(key, value) => updateNode(id, key, value)} onImage={(image) => updateImage(id, image)}
+    <BackgroundFields data={data} settings={settings} capabilities={capabilities} set={(key, value) => updateNode(id, key, value)} onImage={(image, options) => updateImage(id, image, options)}
       editing={editorNodeId === id} onEdit={() => setEditorNodeId(id)} onClose={() => closeNodeEditor(id)} />
   </Card>;
 }
@@ -253,7 +257,8 @@ function RenderNode({ id, data, selected }) {
     </>;
   }
 
-  return <Card id={id} type="render" selected={selected} output={formats[data.format].container} ports={renderPorts}>
+  return <Card id={id} type="render" selected={selected} output={formats[data.format].container} ports={renderPorts}
+    renderAudio={plan.timeline.audio.some(({ start, end }) => end > start)}>
     <label className="field">{t("Felbontás")}<Select value={data.resolution} onChange={(event) => set('resolution', event.target.value)}>
       {Object.entries(resolutions).map(([key, { label: name, width, height }]) => <option value={key} key={key}>{width} × {height} · {t(name)}</option>)}
     </Select></label>
@@ -265,8 +270,8 @@ function RenderNode({ id, data, selected }) {
       {qualities.map(({ crf, label: name }) => <option key={crf} value={crf}>{t(name)} (CRF {crf})</option>)}
     </Select></label>
     <div className="background-summary render-summary"><span>{countLabel(scenes.length, '{0} jelenet', '{0} jelenet (többes)')}</span><span>{t('{0} mp teljes hossz', formatNumber(duration, { maximumFractionDigits: 2 }))}</span></div>
-    <button type="button" className="button render-editor-button" aria-haspopup="dialog" onClick={() => setEditorOpen(true)}><Clapperboard size={15} /> {t("Videók szerkesztése")}</button>
-    <button type="button" className="render-button" disabled={Boolean(rendering)} onClick={() => runRender(id)}>
+    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorOpen(true)}><Clapperboard size={15} /> {t("Videók szerkesztése")}</button>
+    <button type="button" className="button render-button" disabled={Boolean(rendering)} onClick={() => runRender(id)}>
       <Play size={13} fill="currentColor" /> {active ? t("{0}% · Renderelés", Math.round(rendering.progress)) : t("Renderelés indítása")}
     </button>
     {editorOpen && <Suspense fallback={null}><VideoEditor settings={data} plan={plan} onClose={() => setEditorOpen(false)} onEditSource={openSourceEditor}
@@ -417,7 +422,7 @@ function VideoNode({ id, data, selected, width }) {
   }
 
   const playable = Boolean(output || timeline.frameCount);
-  return <Card id={id} type="video" selected={selected} input={t("Videó")}>
+  return <Card id={id} type="video" selected={selected} input={t("Videó")} videoFormat={output?.format ?? render?.data.format}>
     <div ref={audio.element} hidden />
     <div className="video-screen" ref={screen}>
       {output ? <video key={output.url} ref={video} src={output.url} playsInline loop={data.loop} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}

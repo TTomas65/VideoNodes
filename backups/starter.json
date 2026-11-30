@@ -12,7 +12,7 @@
     {
       "id": "background-1",
       "type": "background",
-      "position": { "x": 6, "y": 590 },
+      "position": { "x": 6, "y": 634 },
       "width": 294,
       "data": {
         "mode": "gradient",

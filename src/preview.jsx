@@ -1,6 +1,7 @@
-import { t } from './i18n';
+import { localizedError, t } from './i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { backgroundImageSources, loadImage } from './background';
+import { backgroundPatternLoads } from './background-patterns';
 import { resolutions } from './project';
 import { makeScene, makeTimelineScene } from './scene';
 import { loadCaptionFonts } from './caption-fonts';
@@ -12,7 +13,10 @@ export function Preview({ text, timeline, settings, background, time, duration, 
   const draw = useRef(null);
   const latestTime = useRef(time);
   const [images, setImages] = useState(emptyImages);
-  const sources = useMemo(() => backgroundImageSources(timeline ? timeline.scenes.map(({ background }) => background) : [background]), [timeline, background]);
+  const [error, setError] = useState(null);
+  const imageSource = background?.mode === 'image' ? background.image?.src : undefined;
+  const sources = useMemo(() => timeline ? backgroundImageSources(timeline.scenes.map(({ background }) => background))
+    : imageSource ? [imageSource] : [], [timeline, imageSource]);
   const resolution = resolutions[settings.resolution];
   const width = Math.round(size * Math.min(1, resolution.width / resolution.height));
   const height = Math.round(width * resolution.height / resolution.width);
@@ -27,19 +31,38 @@ export function Preview({ text, timeline, settings, background, time, duration, 
   }, [sources]);
 
   useEffect(() => {
-    const update = () => {
-      draw.current = timeline
-        ? makeTimelineScene(canvas.current, timeline, images)
-        : makeScene(canvas.current, text, background, images.get(background?.image?.src), duration);
-      draw.current(latestTime.current);
-    };
-    update();
-    if (!text && !timeline?.scenes.length) return;
     let alive = true;
-    loadCaptionFonts(timeline ? timeline.scenes.map((scene) => scene.text) : [text]).then(() => { if (alive) update(); });
-    return () => { alive = false; };
+    setError(null);
+    const report = (issue) => {
+      draw.current = null;
+      setError(issue.uiMessage ?? issue.message);
+    };
+    const update = () => {
+      if (!alive) return;
+      try {
+        if (!canvas.current.getContext('2d')) throw localizedError('A kártya képi megjelenítéséhez Canvas 2D szükséges.');
+        const paint = timeline
+          ? makeTimelineScene(canvas.current, timeline, images)
+          : makeScene(canvas.current, text, background, images.get(background?.image?.src), duration);
+        draw.current = (next) => {
+          try { paint(next); } catch (issue) { report(issue); }
+        };
+        draw.current(latestTime.current);
+      } catch (issue) {
+        report(issue);
+      }
+    };
+    const loads = backgroundPatternLoads(timeline ? timeline.scenes.map((scene) => scene.background) : [background]);
+    if (!loads.length) update();
+    else Promise.all(loads).then(update).catch((issue) => { if (alive) report(issue); });
+    if (text || timeline?.scenes.length) {
+      Promise.all([...loads, loadCaptionFonts(timeline ? timeline.scenes.map((scene) => scene.text) : [text])])
+        .then(update).catch((issue) => { if (alive) report(issue); });
+    }
+    return () => { alive = false; draw.current = null; };
   }, [text, timeline, settings, background, images, duration, width, height]);
 
   useEffect(() => { latestTime.current = time; draw.current?.(time); }, [time]);
-  return <canvas ref={canvas} width={width} height={height} aria-label={label} />;
+  return <><canvas ref={canvas} width={width} height={height} aria-label={error ? t(error) : label} />
+    {error && <span className="preview-status" role="status">{t(error)}</span>}</>;
 }

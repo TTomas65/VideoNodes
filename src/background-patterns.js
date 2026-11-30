@@ -1,7 +1,11 @@
 import { t } from './i18n.js';
 import { gradientLabPatterns } from './gradient-lab-presets';
+import { plasmaOrbPattern } from './plasma-orb';
+import { vantaPatterns } from './vanta-patterns';
 
-export const backgroundPatterns = Object.fromEntries(gradientLabPatterns.map((pattern) => [pattern.id, pattern]));
+export const backgroundPatterns = Object.fromEntries(
+  [plasmaOrbPattern, ...gradientLabPatterns, ...vantaPatterns].map((pattern) => [pattern.id, pattern]),
+);
 export const backgroundPattern = (value) => Object.hasOwn(backgroundPatterns, value?.id)
   ? backgroundPatterns[value.id] : backgroundPatterns['amethyst-wave'];
 const backgroundStyle = (template, value) => template.styles.find(({ id }) => id === value?.style);
@@ -30,6 +34,12 @@ export function readBackgroundPattern(value) {
 }
 
 export const defaultPattern = readBackgroundPattern();
+
+export function backgroundPatternLoads(backgrounds) {
+  const templates = new Set(backgrounds.flatMap((background) =>
+    background?.mode === 'pattern' ? [backgroundPattern(background.pattern)] : []));
+  return [...templates].flatMap((template) => template.load ? [template.load()] : []);
+}
 
 const vertex = 'attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }';
 let gpu;
@@ -101,6 +111,10 @@ function drawPattern(ctx, width, height, template, uniforms) {
 
 export function paintBackgroundPattern(ctx, width, height, pattern, time) {
   const template = backgroundPattern(pattern);
+  if (template.paint) {
+    template.paint(ctx, width, height, pattern, time);
+    return;
+  }
   const uniforms = template.uniforms(pattern, time);
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);

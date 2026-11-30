@@ -21,7 +21,7 @@ export async function muxWebmAudio(video, audio) {
   }
 }
 
-export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report }) {
+export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame }) {
   // The libvpx build in ffmpeg.wasm fails on inter frames. Use LibAV.js's newer FFmpeg build for VP9.
   const engine = await openWebmEngine();
   const { width, height } = canvas;
@@ -48,13 +48,15 @@ export async function encodeWebm({ canvas, draw, frameCount, needsFrame, setting
     for (let index = 0; index < frameCount; index += 1) {
       if (needsFrame(index)) {
         if (sceneFrame) await engine.av_frame_free_js(sceneFrame);
-        draw(index / fps);
-        const { data } = context.getImageData(0, 0, width, height);
-        [sceneFrame] = await engine.ff_filter_multi(source, sink, frame, [{
-          data: new Uint8Array(data.buffer), libavjsTransfer: [data.buffer],
-          layout: [{ offset: 0, stride: width * 4 }], format: rgba, width, height,
-          pts: index, time_base_num: 1, time_base_den: fps,
-        }], { copyoutFrame: 'ptr' });
+        [sceneFrame] = await prepareFrame(() => {
+          draw(index / fps);
+          const { data } = context.getImageData(0, 0, width, height);
+          return engine.ff_filter_multi(source, sink, frame, [{
+            data: new Uint8Array(data.buffer), libavjsTransfer: [data.buffer],
+            layout: [{ offset: 0, stride: width * 4 }], format: rgba, width, height,
+            pts: index, time_base_num: 1, time_base_den: fps,
+          }], { copyoutFrame: 'ptr' });
+        });
         if (!sceneFrame) throw new Error('A VP9 képkocka előkészítése sikertelen.');
       }
       await engine.AVFrame_pts_s(sceneFrame, index);

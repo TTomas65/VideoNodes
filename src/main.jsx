@@ -21,6 +21,8 @@ import { arrangeCards, canvasDot, canvasGrid, cardHeights } from './graph-layout
 import { CardGroupDialog, CardGroupOverlay } from './card-group-overlay';
 import { defaultGroupColor, defaultGroupOpacity, nextGroupName, withoutGroupMembers } from './card-groups';
 import { Select } from './fields';
+import { backgroundCapabilityIssue, renderCapabilityIssue } from './browser-capabilities';
+import { SystemDiagnostics, useBrowserCapabilities } from './system-diagnostics';
 
 const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Budapest' };
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
@@ -48,6 +50,7 @@ function IconButton({ icon: Icon, title, size = 16, className = '', ...props }) 
 
 function App({ project }) {
   const language = useLanguage();
+  const [capabilities, refreshCapabilities] = useBrowserCapabilities();
   const [nodes, setNodes, changeNodes] = useNodesState(project.nodes.map((node, index) => ({ ...node, selected: index === 0 })));
   const [edges, setEdges, changeEdges] = useEdgesState(project.edges);
   const [groups, setGroups] = useState(project.groups);
@@ -73,6 +76,7 @@ function App({ project }) {
     log('A munkatér használatra kész.', 'success', 'Rendszer'),
   ]);
   const [rendering, setRendering] = useState(null);
+  const [lastRenderStats, setLastRenderStats] = useState(null);
   const [previewSignals, setPreviewSignals] = useState(() => new Map());
   const [outputs, setOutputs] = useState({});
   const [toast, setToast] = useState('');
@@ -286,11 +290,13 @@ function App({ project }) {
     setDirty(true);
   }
 
-  function updateImage(id, image) {
+  function updateImage(id, image, settings) {
     if (image && projectMediaSize(current.current.nodes, id) + image.src.length > maxProjectMediaData) {
       throw new Error("A projekt médiafájljai túllépik a méretkorlátot.");
     }
-    updateNode(id, 'image', image);
+    if (!settings) { updateNode(id, 'image', image); return; }
+    setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, ...settings, image } } : node));
+    setDirty(true);
   }
 
   function updateAudio(id, audio) {
@@ -454,7 +460,10 @@ function App({ project }) {
       : empty !== -1 && (timeline.scenes.some(({ text }) => text) || !background) ? message('A {0} bemenetre kötött kártya szövege üres.', scenePort(empty).labelMessage)
       : missing && inputs[missing.port].background ? message('Tölts fel egy képet a {0} saját Háttér kártyájára.', scenePort(missing.port).labelMessage)
       : missing ? "Tölts fel egy képet a renderkártyához csatlakoztatott Háttér kártyára." : '';
-    if (problem) { announce(problem, 'error', 'FFmpeg'); setToast(problem); return; }
+    const compatibility = renderer && (renderCapabilityIssue(settings, capabilities, timeline.audio.some(({ start, end }) => end > start))
+      ?? timeline.scenes.map(({ background }) => backgroundCapabilityIssue(background, capabilities)).find((issue) => issue?.blocking));
+    const warning = problem || compatibility?.notice;
+    if (warning) { announce(warning, 'error', 'FFmpeg'); setToast(warning); return; }
     busy.current = true;
     const signature = sceneSignature(id, state.nodes, state.edges);
     const signals = renderSignalEdges(id, timeline.scenes, state.edges, timeline.audio);
@@ -466,7 +475,7 @@ function App({ project }) {
     announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps · CRF {4}', container, codec, settings.resolution.replace('x', ' × '), settings.fps, settings.crf), 'info', 'FFmpeg');
     try {
       const { renderVideo } = await import('./render');
-      const blob = await renderVideo(timeline, settings, report);
+      const { blob, stats } = await renderVideo(timeline, settings, report);
       if (!sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges))) {
         announce("A jelenet megváltozott a renderelés alatt. Indíts új renderelést.", 'info', 'FFmpeg');
         setToast("A jelenet megváltozott. Indíts új renderelést.");
@@ -477,6 +486,7 @@ function App({ project }) {
       const output = { url, signature, format: settings.format, name: `${fileStem(state.name)}.${settings.format}`, duration: timeline.duration, scenes };
       const previous = outputs[id];
       setOutputs((old) => ({ ...old, [id]: output }));
+      setLastRenderStats(stats);
       if (previous) URL.revokeObjectURL(previous.url);
       const sizeInMB = blob.size / 1024 ** 2;
       announce(message('A videó elkészült · {0} · {1} MB', container,
@@ -557,7 +567,7 @@ function App({ project }) {
 
         <div className="flow-canvas" ref={canvas} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/present-fflow')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
-          <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
+          <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
             editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor }}>
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               fitView={!project.viewport} fitViewOptions={project.saved ? { padding: 0.12, maxZoom: 1 } : starterFit} defaultViewport={project.viewport}
@@ -625,7 +635,12 @@ function App({ project }) {
           <label className="field">{t("Projekt neve")}<input className="name-input" value={name} maxLength={64} onChange={(event) => { setName(event.target.value); setDirty(true); }} onBlur={() => setName((old) => old.trim() || project.name)} /></label>
           <div className="detail-row"><span>{t("Állapot")}</span><span><span className={`status-dot ${dirty ? 'dirty' : ''}`} />{dirty ? t("Mentésre vár") : t("Mentve")}</span></div>
         </div></details>
-        <details open><summary><Layers3 size={15} /> {t("Kijelölés")} <ChevronDown size={14} /></summary><div className="detail-body">
+        <details open><summary><Settings size={15} /> {t('Rendszerbeállítások')} <ChevronDown size={14} /></summary><div className="detail-body">
+          <label className="field">{t('Nyelv')}<Select value={language} onChange={(event) => setLanguage(event.target.value)}>
+            {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+          </Select></label>
+        </div></details>
+        <details><summary><Layers3 size={15} /> {t("Kijelölés")} <ChevronDown size={14} /></summary><div className="detail-body">
           {selected ? <><div className="selected-node"><NodeIcon type={selected.type} /><strong>{t(label[selected.type])}</strong></div>
             {selected.type === 'text' && Object.entries(captionPhases).map(([phase, { label, effects }]) =>
               <div className="detail-row" key={phase}><span>{t(label)}</span><span>{t(effects[phaseFor(selected.data, phase).effect])}</span></div>)}
@@ -641,11 +656,7 @@ function App({ project }) {
           <div className="detail-row"><span>{t("Állapot")}</span><span>{t(rendering?.phase ?? (result ? 'Elkészült' : 'Készen áll'))}</span></div>
           {result && <button className="detail-delete" type="button" onClick={() => download(result)}><ArrowDownToLine size={14} /> {t('{0} letöltése', formats[result.format].container)}</button>}
         </div></details>
-        <details open><summary><Settings size={15} /> {t('Rendszerbeállítások')} <ChevronDown size={14} /></summary><div className="detail-body">
-          <label className="field">{t('Nyelv')}<Select value={language} onChange={(event) => setLanguage(event.target.value)}>
-            {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
-          </Select></label>
-        </div></details>
+        <SystemDiagnostics caps={capabilities} onRefresh={refreshCapabilities} stats={lastRenderStats} />
         <div className="inspector-bottom"><button type="button" onClick={() => help.current.showModal()}><Command size={14} /> {t("Billentyűparancsok")}</button></div>
       </aside>}
     </div>
