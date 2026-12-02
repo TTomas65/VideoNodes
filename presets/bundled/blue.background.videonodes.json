@@ -1,0 +1,19 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background",
+  "id": "bundled-blue-background",
+  "title": "Éjkék színátmenet",
+  "data": {
+    "width": 294,
+    "settings": {
+      "mode": "gradient",
+      "gradient": {
+        "shape": "linear",
+        "angle": 35,
+        "stops": [{ "at": 0, "color": "#111827" }, { "at": 55, "color": "#1e3a58" }, { "at": 100, "color": "#426d92" }],
+        "motion": "still"
+      }
+    }
+  }
+}

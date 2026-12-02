@@ -23,18 +23,6 @@ export async function listDiskBackups() {
   }));
 }
 
-export async function createDiskBackup(id, project, preview) {
-  if (diskAvailable === undefined) await listDiskBackups();
-  if (!diskAvailable) return false;
-  const response = await fetch(endpoint, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, project, preview }),
-  });
-  const saved = await readDiskJson(response);
-  if (saved.id !== id) throw new Error('A backups mappa nem igazolta a mentést.');
-  return true;
-}
-
 export async function readDiskBackup(id) {
   return readDiskJson(await fetch(`${endpoint}/${id}/project.json`));
 }

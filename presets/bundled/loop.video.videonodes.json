@@ -1,0 +1,8 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "video",
+  "id": "bundled-loop-video",
+  "title": "Ismétlődő lejátszás",
+  "data": { "width": 572, "settings": { "loop": true } }
+}

@@ -31,7 +31,7 @@ A **Betűtípus** választó alapértelmezett forrása a Google Fonts. A lista a
 
 A **Sablonok** fül **Szövegsablonok** nézete elmenti a betűformázást, az igazítást és a pozíciót. Betöltéskor ezeket az aktuális szövegre alkalmazza. Üres feliratnál a mentett mintaszöveget tölti be. A **Teljes kártyamentések** nézet a szöveget, a formázást, az animációs fázisokat, a finomhangolást és a kártyaszélességet együtt tárolja. A betöltött beállításokat a szerkesztő **Alkalmazás** gombja teszi a kártyára.
 
-A helyi szerver mindkét típusú mentést előnézeti képpel a `presets/text` mappába írja. A **Levétel** elrejti a mentést a galériában. A **Levett sablonok** nézetből bármikor visszahelyezhető.
+A kártyák fejlécében a **Kártyasablonok** ikon nyitja meg a sablonválasztót. A szöveg kétféle sablonja előnézeti képet is kap. A **Levétel** elrejti a mentést a galériában, a **Levett sablonok** nézet pedig visszahelyezi. A korábbi helyi szövegsablonok a `presets/text` mappából továbbra is megjelennek a helyi változatban.
 
 A Szöveg kártyán és a **Mozgás** fülön külön állítható a megjelenés, a köztes animáció és az eltűnés. A megjelenés alapértéke 1,2 mp, a kikapcsolt fázisoké 0 mp. A köztes fázisban az **Effekt hossza** az animáció lefutása, a **Köztes teljes ideje** az effekt és az azt követő mozdulatlan tartás összege. A teljes köztes idő legalább az effekt hossza. A Szöveg kártya előnézete mindig a megjelenés, a teljes köztes idő és az eltűnés összegét játssza le. A mozgásminták automatikusan elindulnak. A kiválasztott effekt intenzitása, dinamikája és típustól függően például az iránya, a hullámok száma vagy a nagyítólencse szélessége állítható. A **Stábfelirat-görgetés** követi a felirat forgatását és perspektíváját. Ha köztes vagy eltűnési fázis követi, a görgetés ott áll meg, ahol a feliratot elhelyezted.
 
@@ -59,7 +59,13 @@ Az **FFmpeg render** kártya **Háttér** bemenete a jelenetek közös hátteré
 
 A feltöltött háttérképet a böngésző menti, és a JSON-export is tartalmazza. A kép megjelenik a szövegelőnézetben, a videólejátszóban és a kész MP4- vagy WebM-fájlban.
 
-A **Mentés** új példányt készít az aktuális vászon képernyőképével. Helyi `npm run dev` vagy `npm run preview` futtatásnál a fájlok a `backups/saves` mappa egy-egy almappájába kerülnek. A **Projekt importálása** gomb megnyitja a név szerint kereshető képes galériát. Egy képre kattintva betölthető a mentés. A galériában a `backups/starter.json` kezdőprojekt és a külön **JSON-fájl megnyitása** gomb is elérhető. A hosztolt oldalon a képes mentések a böngészőben tárolódnak.
+A **Rendszerbeállítások → Mentések és visszatöltések** alatt **A mappa kiválasztása** gomb nyitja meg a számítógép mappaválasztóját azokban a böngészőkben, amelyek engedélyezik a közvetlen fájlírást. A mező ilyenkor a mappa nevét mutatja, és a böngésző megjegyzi a hozzáférést. Új munkamenetben ismét kérhet engedélyt. Üres beállításnál a mentés a böngésző letöltési mappájába kerül. Firefoxban a mentés helyét a böngésző **Letöltések** beállításainál adhatod meg.
+
+A galériákban a **Letöltési mappa csatlakoztatása** azokban a böngészőkben indít olvasási célú választást, amelyek támogatják a közvetlen mappahozzáférést. A **Mappa beolvasása** kézi beolvasást biztosít, például Firefoxban. A projektek, a saját sablonok és a sablonok láthatósági beállításai helyben maradnak. Ugyanez a működés elérhető a HTTPS-en futó kiadásban.
+
+A **Mentés** hordozható JSON-fájlt készít az aktuális vászon képernyőképével. A **Projekt importálása** képes galériájában a kezdőprojekt, a munkamappa projektjei és a korábban elmentett példányok láthatók. Külön fájl közvetlenül a **JSON-fájl megnyitása** gombbal választható ki. A régebbi `backups/saves` mentések a helyi változatban továbbra is betölthetők.
+
+A beépített sablonokat a [presets/bundled](presets/bundled) könyvtár tartalmazza. A galériák először a megfelelő beépített sablonokat listázzák, utána a munkamappában vagy a kézzel beolvasott fájlok között talált sablonokat. A fájltípus a JSON fejlécében és a kiterjesztés előtti névrészben is szerepel, ezért a projektek és az összes kártyasablon tartható ugyanabban a mappában.
 
 Az elrendezés és a beállítások külön JSON-fájlba is exportálhatók. A videókat a lejátszóból töltheted le. A böngésző a formátum első renderelésekor tölti be a kódolót. Az MP4 motorja körülbelül 32 MB, a WebM motorja körülbelül 4,5 MB. Egy szöveganimációs fázis legfeljebb 180 másodpercig tarthat, a jelenethossz 0,1 és 540 másodperc között állítható.
 

@@ -1,0 +1,8 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "audio",
+  "id": "bundled-empty-audio",
+  "title": "Üres hangkártya",
+  "data": { "width": 280, "settings": { "file": null, "duration": 0 } }
+}

@@ -4,9 +4,12 @@ import { graphemeSegments, readTextRuns } from './caption-format';
 import { inkFor } from './palette';
 import { cardWidths, defaults, maxCardWidth, minCardWidths, readTextSettings } from './project';
 import { makeScene } from './scene';
+import { legacyPresetVisibility, listBundledLibraryFiles, listLibraryFiles, makeLibraryDocument, requestSaveFolder, saveLibraryDocument, setLegacyPresetHidden, setLibraryFileHidden } from './save-library';
 
 const api = `${import.meta.env.BASE_URL}api/text-presets`;
-const requestHeaders = { 'Content-Type': 'application/json' };
+const kinds = ['text-style', 'text-card'];
+const textEntry = (entry) => ({ ...entry, kind: entry.kind === 'text-style' ? 'style' : 'card' });
+export const bundledTextPresets = () => listBundledLibraryFiles(kinds).map(textEntry);
 
 async function request(path = '', options) {
   const response = await fetch(api + path, options);
@@ -16,26 +19,33 @@ async function request(path = '', options) {
   return data;
 }
 
-export const presetPreviewUrl = (id) => `${api}/${id}/preview.jpg`;
-
 export async function listTextPresets(signal) {
-  const data = await request('', { signal });
-  if (data.localPresets !== true || !Array.isArray(data.entries)) throw new Error('A helyi sablonmappa nem olvasható.');
-  return data.entries;
+  const [files, legacy] = await Promise.all([
+    listLibraryFiles(kinds),
+    /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname)
+      ? request('', { signal }).catch(() => null) : null,
+  ]);
+  const legacyEntries = legacy?.localPresets === true && Array.isArray(legacy.entries) ? legacy.entries : [];
+  const hidden = await legacyPresetVisibility(legacyEntries);
+  return [
+    ...files.map(textEntry),
+    ...legacyEntries.map((entry, index) => ({
+      ...entry, source: 'disk', hidden: hidden[index], preview: `${api}/${entry.id}/preview.jpg`,
+    })),
+  ];
 }
 
-export async function openTextPreset(id) {
-  const preset = await request(`/${id}/preset.json`);
-  if (preset.version !== 1 || !['style', 'card'].includes(preset.kind) || typeof preset.caption?.text !== 'string') {
+export async function openTextPreset(entry) {
+  const preset = entry.data ?? await request(`/${entry.id}/preset.json`);
+  if (preset?.kind !== entry.kind || typeof preset.caption?.text !== 'string') {
     throw new Error('Ez a fájl nem érvényes szövegsablon.');
   }
   return { ...preset, caption: readTextSettings(preset.caption),
     width: range(preset.width, minCardWidths.text, maxCardWidth, cardWidths.text) };
 }
 
-export const setTextPresetHidden = (id, hidden) => request(`/${id}/visibility`, {
-  method: 'PATCH', headers: requestHeaders, body: JSON.stringify({ hidden }),
-});
+export const setTextPresetHidden = (entry, hidden) => entry.source === 'disk'
+  ? setLegacyPresetHidden(entry.id, hidden) : setLibraryFileHidden(entry.id, hidden);
 
 async function capturePreset(caption) {
   const canvas = document.createElement('canvas');
@@ -55,16 +65,17 @@ async function capturePreset(caption) {
 }
 
 export async function saveTextPreset(name, kind, caption, width) {
+  const folder = await requestSaveFolder();
   const normalized = readTextSettings(caption);
   const { text, font, color, runs, alignments, placement } = normalized;
-  const preset = { version: 1, name: name.trim().slice(0, 64), kind,
+  const preset = { kind,
     caption: kind === 'card' ? normalized : { text, font, color, runs, alignments, placement },
     ...(kind === 'card' && { width }),
   };
   const preview = await capturePreset(normalized);
-  return request('', {
-    method: 'POST', headers: requestHeaders, body: JSON.stringify({ id: crypto.randomUUID(), preset, preview }),
-  });
+  const document = makeLibraryDocument(`text-${kind}`, name.trim().slice(0, 64), preset, preview);
+  const destination = await saveLibraryDocument(document, folder);
+  return { ...document, kind, source: destination === 'folder' ? 'folder' : 'library', destination };
 }
 
 function linesOf(text) {

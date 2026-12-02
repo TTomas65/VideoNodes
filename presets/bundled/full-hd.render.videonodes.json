@@ -1,0 +1,12 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "render",
+  "id": "bundled-full-hd-render",
+  "title": "Full HD · MP4",
+  "data": {
+    "width": 404,
+    "settings": { "resolution": "1920x1080", "fps": 30, "format": "mp4", "crf": 20,
+      "sceneDurations": [null, null, null, null], "audioSlots": [null] }
+  }
+}

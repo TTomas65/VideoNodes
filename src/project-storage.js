@@ -1,5 +1,7 @@
 import { isLegacyExample, makeExample, readProject, storageKey } from './project';
-import { createDiskBackup, listDiskBackups, readDiskBackup } from './backups';
+import { listDiskBackups, readDiskBackup } from './backups';
+import { accessBrowserStore } from './browser-store';
+import { listLibraryFiles, makeLibraryDocument, saveLibraryDocument } from './save-library';
 import starter from '../backups/starter.json';
 import starterPreview from '../backups/starter.png';
 
@@ -8,31 +10,11 @@ const previewKey = 'gallery:';
 const projectKey = 'archive:';
 export const starterBackup = { id: 'starter', source: 'starter', title: starter.name, preview: starterPreview };
 
-function accessSnapshot(mode, operate) {
-  return new Promise((resolve, reject) => {
-    const opening = indexedDB.open('present-fflow', 1);
-    opening.onupgradeneeded = () => opening.result.createObjectStore('projects');
-    opening.onerror = () => reject(opening.error);
-    opening.onblocked = () => reject(new Error('A böngészőtár egy másik ablakban használatban van.'));
-    opening.onsuccess = () => {
-      const db = opening.result;
-      try {
-        const transaction = db.transaction('projects', mode);
-        const readResult = operate(transaction.objectStore('projects'));
-        transaction.oncomplete = () => { db.close(); resolve(readResult?.()); };
-        transaction.onabort = () => { db.close(); reject(transaction.error); };
-      } catch (error) {
-        db.close();
-        reject(error);
-      }
-    };
-  });
-}
-
-export async function saveProject(snapshot, preview, previousStarterSnapshot) {
-  const id = crypto.randomUUID();
-  const onDisk = await createDiskBackup(id, snapshot, preview);
-  const remembered = await accessSnapshot('readwrite', (store) => {
+export async function saveProject(snapshot, preview, previousStarterSnapshot, folder) {
+  const document = makeLibraryDocument('project', snapshot.name, snapshot, preview);
+  const destination = await saveLibraryDocument(document, folder);
+  const { id, title, at } = document;
+  const remembered = await accessBrowserStore('readwrite', (store) => {
     if (previousStarterSnapshot) {
       const backup = store.get(previousStarterKey);
       backup.onsuccess = () => {
@@ -40,22 +22,20 @@ export async function saveProject(snapshot, preview, previousStarterSnapshot) {
       };
     }
     store.put(snapshot, storageKey);
-    if (!onDisk) {
+    if (destination === 'download') {
       store.put(snapshot, `${projectKey}${id}`);
-      store.put({ id, title: snapshot.name, at: Date.now(), preview, source: 'browser' }, `${previewKey}${id}`);
+      store.put({ id, title, at, preview, source: 'browser' }, `${previewKey}${id}`);
     }
     return () => true;
-  }).catch((error) => {
-    if (!onDisk) throw error;
-    return false;
-  });
-  return { onDisk, remembered };
+  }).catch(() => false);
+  return { destination, remembered };
 }
 
 export async function listProjectBackups() {
-  const [disk, browser] = await Promise.allSettled([
+  const [library, disk, browser] = await Promise.allSettled([
+    listLibraryFiles(['project']),
     listDiskBackups(),
-    accessSnapshot('readonly', (store) => {
+    accessBrowserStore('readonly', (store) => {
       const request = store.getAll(IDBKeyRange.bound(previewKey, `${previewKey}\uffff`));
       return () => request.result;
     }),
@@ -65,15 +45,17 @@ export async function listProjectBackups() {
     ...(browser.status === 'fulfilled' ? browser.value : []),
   ].sort((a, b) => b.at - a.at);
   const error = disk.status === 'rejected' ? disk.reason.message : null;
-  return { entries: [starterBackup, ...entries], error };
+  const files = library.status === 'fulfilled' ? library.value : [];
+  const seen = new Set(files.map(({ id }) => id));
+  return { entries: [starterBackup, ...files, ...entries.filter(({ id }) => !seen.has(id))], error };
 }
 
 export async function openProjectBackup(entry) {
   if (entry.source === 'starter') return makeExample();
-  const snapshot = entry.source === 'disk' ? await readDiskBackup(entry.id) : await accessSnapshot('readonly', (store) => {
+  const snapshot = entry.data ?? (entry.source === 'disk' ? await readDiskBackup(entry.id) : await accessBrowserStore('readonly', (store) => {
     const request = store.get(`${projectKey}${entry.id}`);
     return () => request.result;
-  });
+  }));
   if (!snapshot) throw new Error('Ez a mentés nem található.');
   return readProject(snapshot);
 }
@@ -88,7 +70,7 @@ function readLocalSnapshot() {
 }
 
 export async function getInitialProject() {
-  const [current, backup] = await accessSnapshot('readonly', (store) => {
+  const [current, backup] = await accessBrowserStore('readonly', (store) => {
     const active = store.get(storageKey);
     const previous = store.get(previousStarterKey);
     return () => [active.result, previous.result];

@@ -1,19 +1,23 @@
 import { formatDate, message, t } from './i18n';
 import { useEffect, useRef, useState } from 'react';
-import { EyeOff, RotateCcw, Save } from 'lucide-react';
-import { listTextPresets, openTextPreset, presetPreviewUrl, saveTextPreset, setTextPresetHidden } from './text-presets';
+import { EyeOff, RotateCcw, Save, Type } from 'lucide-react';
+import { bundledTextPresets, listTextPresets, openTextPreset, saveTextPreset, setTextPresetHidden } from './text-presets';
+import { LibraryImport } from './save-library-controls';
+import { useLibraryFolder } from './save-library';
 
 const dateOptions = { dateStyle: 'short', timeStyle: 'short' };
 
 export function TextPresetPane({ caption, width, onLoad, children }) {
   const [kind, setKind] = useState('style');
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useState(bundledTextPresets);
   const [showHidden, setShowHidden] = useState(false);
   const [name, setName] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const folder = useLibraryFolder();
   const load = useRef(onLoad);
   const mounted = useRef(false);
   load.current = onLoad;
@@ -21,6 +25,7 @@ export function TextPresetPane({ caption, width, onLoad, children }) {
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
+    setLoading(true);
     listTextPresets(controller.signal).then((data) => {
       if (!controller.signal.aborted) setEntries(data);
     }).catch((issue) => {
@@ -29,7 +34,7 @@ export function TextPresetPane({ caption, width, onLoad, children }) {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => { mounted.current = false; controller.abort(); };
-  }, []);
+  }, [revision, folder]);
 
   async function perform(action) {
     setBusy(true);
@@ -44,6 +49,33 @@ export function TextPresetPane({ caption, width, onLoad, children }) {
   const hidden = entries.filter((entry) => entry.kind === kind && entry.hidden).length;
   const isCard = kind === 'card';
   const saveLabel = isCard ? t("Teljes kártya mentése") : t("Mentés szövegsablonként");
+  const bundled = visible.filter((entry) => entry.source === 'bundled');
+  const saved = visible.filter((entry) => entry.source !== 'bundled');
+
+  function presetTile(entry) {
+    const builtIn = entry.source === 'bundled';
+    const title = builtIn ? t(entry.title) : entry.title;
+    return <article className="text-preset-card" key={entry.id}>
+      <button className="text-preset-preview" type="button" disabled={busy || showHidden}
+        aria-label={t("{0} betöltése", title)} onClick={() => perform(async () => {
+          const preset = await openTextPreset(entry);
+          if (mounted.current) { load.current(preset); setNotice(message("Betöltve · {0}", title)); }
+        })}>
+        {entry.preview ? <img src={entry.preview} alt="" loading="lazy" width="480" height="270" /> :
+          <div className="library-thumbnail" aria-hidden="true"><Type size={22} /> <span>{entry.data?.caption?.text}</span></div>}
+        <strong title={title}>{title}</strong>
+        {!builtIn && <small>{formatDate(entry.at, dateOptions)}</small>}
+      </button>
+      {!builtIn && <button className="button text-preset-visibility" type="button" disabled={busy}
+        aria-label={t(showHidden ? '{0} visszahelyezése' : '{0} levétele', title)} onClick={() => perform(async () => {
+          const hidden = !showHidden;
+          await setTextPresetHidden(entry, hidden);
+          if (mounted.current) setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, hidden } : item));
+        })}>
+        {showHidden ? <RotateCcw size={13} /> : <EyeOff size={13} />} {showHidden ? t("Visszahelyezés") : t("Levétel")}
+      </button>}
+    </article>;
+  }
 
   return <div className="text-preset-pane">
     <div className="text-preset-switch" role="group" aria-label={t("Sablon típusa")}>
@@ -73,7 +105,7 @@ export function TextPresetPane({ caption, width, onLoad, children }) {
         if (!mounted.current) return;
         setEntries((current) => [entry, ...current.filter(({ id }) => id !== entry.id)]);
         setName(null);
-        setNotice("A sablon elmentve.");
+        setNotice(entry.destination === 'folder' ? 'A sablon a kijelölt mappába került.' : 'A sablon letöltése elindult.');
       });
     }}>
       <label className="field">{t("Sablon neve")}<input autoFocus type="text" maxLength={64} value={name} required disabled={busy}
@@ -85,32 +117,18 @@ export function TextPresetPane({ caption, width, onLoad, children }) {
     </form>}
     {error && <p className="text-preset-error" role="alert">{t(error)}</p>}
     {notice && <p className="text-preset-status" role="status">{t(notice)}</p>}
+    {!showHidden && (!isCard || bundled.length > 0) && <section className="text-preset-list">
+      <h3>{t("Beépített sablonok")}</h3>
+      {bundled.length > 0 && <div className="text-preset-grid">{bundled.map(presetTile)}</div>}
+      {!isCard && children}
+    </section>}
     <section className="text-preset-list" aria-busy={loading || busy}>
       <h3>{showHidden ? t("Levett sablonok") : isCard ? t("Mentett kártyák") : t("Saját szövegsablonok")}</h3>
+      {!showHidden && <LibraryImport kinds={[isCard ? 'text-card' : 'text-style']} onRefresh={() => setRevision((value) => value + 1)} />}
       {loading && <p className="text-preset-status">{t("Sablonok betöltése…")}</p>}
-      {!loading && !error && visible.length === 0 &&
+      {!loading && !error && saved.length === 0 &&
         <p className="text-preset-status">{showHidden ? t("Nincs levett sablon.") : t("Itt jelennek meg a saját mentéseid.")}</p>}
-      <div className="text-preset-grid">
-        {visible.map((entry) => <article className="text-preset-card" key={entry.id}>
-          <button className="text-preset-preview" type="button" disabled={busy || showHidden}
-            aria-label={t("{0} betöltése", entry.title)} onClick={() => perform(async () => {
-              const preset = await openTextPreset(entry.id);
-              if (mounted.current) { load.current(preset); setNotice(message("Betöltve · {0}", entry.title)); }
-            })}>
-            <img src={presetPreviewUrl(entry.id)} alt="" loading="lazy" width="480" height="270" />
-            <strong title={entry.title}>{entry.title}</strong>
-            <small>{formatDate(entry.at, dateOptions)}</small>
-          </button>
-          <button className="button text-preset-visibility" type="button" disabled={busy}
-            aria-label={t(showHidden ? '{0} visszahelyezése' : '{0} levétele', entry.title)} onClick={() => perform(async () => {
-              const { hidden } = await setTextPresetHidden(entry.id, !showHidden);
-              if (mounted.current) setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, hidden } : item));
-            })}>
-            {showHidden ? <RotateCcw size={13} /> : <EyeOff size={13} />} {showHidden ? t("Visszahelyezés") : t("Levétel")}
-          </button>
-        </article>)}
-      </div>
+      <div className="text-preset-grid">{saved.map(presetTile)}</div>
     </section>
-    {!isCard && !showHidden && <section className="text-preset-list"><h3>{t("Beépített sablonok")}</h3>{children}</section>}
   </div>;
 }

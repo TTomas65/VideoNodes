@@ -1,0 +1,8 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "transition",
+  "id": "bundled-dissolve-transition",
+  "title": "Finom áttűnés",
+  "data": { "width": 280, "settings": { "effect": "dissolve", "seconds": 1.2 } }
+}

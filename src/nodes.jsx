@@ -2,7 +2,7 @@ import { countLabel, formatNumber, locale, t } from './i18n';
 import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
-import { Clapperboard, Cog, Download, Eye, FastForward, Image, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Trash2, Type, X } from 'lucide-react';
+import { Clapperboard, Cog, Download, Eye, FastForward, Image, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Trash2, Type, X } from 'lucide-react';
 import { audioPort, backgroundPort, cardMaxWidth, cardWidths, defaults, formats, label, linkedBackground, maxProjectMediaData, minCardWidths, outgoingRender, projectMediaSize, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
@@ -26,6 +26,7 @@ const TransitionDialog = lazy(() => import('./transition-dialog'));
 const CaptionEditor = lazy(() => import('./caption-editor'));
 const VideoEditor = lazy(() => import('./video-editor'));
 const AudioEditor = lazy(() => import('./audio-editor'));
+const CardTemplateDialog = lazy(() => import('./card-template-dialog'));
 
 export const GraphContext = createContext(null);
 export const typeIcons = { text: Type, background: Image, transition: Shuffle, audio: Music2, render: Cog, video: Clapperboard };
@@ -41,7 +42,8 @@ function ChromeIcon({ type }) {
 }
 
 function Card({ id, type, selected, children, input, output, ports, videoFormat, renderAudio }) {
-  const { deleteNode, resizeNode, nodes, edges, capabilities } = useContext(GraphContext);
+  const { deleteNode, resizeNode, nodes, edges, capabilities, setEditorNodeId, applyCardTemplate } = useContext(GraphContext);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const incoming = new Set(edges.filter((edge) => edge.target === id).map((edge) => edge.targetHandle ?? null));
   const outgoing = edges.some((edge) => edge.source === id);
   const inputHandle = type === 'text' ? backgroundPort : null;
@@ -60,8 +62,12 @@ function Card({ id, type, selected, children, input, output, ports, videoFormat,
   const compatibility = cardCapabilityIssue(type, node?.data, capabilities, { videoFormat, renderAudio });
   return <article className={`node-card node-${type}${selected ? ' is-selected' : ''}`} aria-label={t(label[type])}>
     <header className="node-header"><ChromeIcon type={type} /><strong>{t(label[type])}</strong>
+      <button type="button" className="icon-button node-close nodrag" title={t('Kártyasablonok')} aria-label={t('Kártyasablonok')} aria-haspopup="dialog"
+        onClick={() => type === 'text' ? setEditorNodeId(id) : setTemplatesOpen(true)}><Library size={15} /></button>
       <button type="button" className="icon-button node-close nodrag" title={t("{0} törlése", t(label[type]))} aria-label={t("{0} törlése", t(label[type]))} onClick={() => deleteNode(id)}><X size={15} /></button>
     </header>
+    {templatesOpen && node && <Suspense fallback={null}><CardTemplateDialog node={node} icon={typeIcons[type]}
+      onApply={(data, width) => applyCardTemplate(id, data, width)} onClose={() => setTemplatesOpen(false)} /></Suspense>}
     {ports ? ports(inputPort, outputPort) : <div className="port-row">
       {inputName ? inputPort(inputHandle, inputName) : <span />}
       {outputPort}

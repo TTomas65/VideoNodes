@@ -9,12 +9,14 @@ import '@xyflow/react/dist/style.css';
 import './styles.css';
 import brandIcon from '../ikons/ikon02.png';
 import { descriptions, edgeTypes, GraphContext, NodeIcon, nodeTypes } from './nodes';
-import { canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, label, makeExample, makeNode, maxProjectMediaData, minCardWidths, projectMediaSize, readProject, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
+import { canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, label, makeExample, makeNode, maxProjectMediaData, minCardWidths, portIndex, projectMediaSize, readProject, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
 import { captionPhases, phaseFor } from './caption-motion';
 import { usableBackground } from './background';
 import { getInitialProject, saveProject } from './project-storage';
 import { captureWorkspace } from './backups';
 import { BackupGallery } from './backup-gallery';
+import { SaveLibrarySettings } from './save-library-controls';
+import { readProjectFile, requestSaveFolder } from './save-library';
 import { makeTimeline, renderSceneProgress } from './timeline';
 import { transitionEffects } from './transitions';
 import { arrangeCards, canvasDot, canvasGrid, cardHeights } from './graph-layout';
@@ -158,6 +160,7 @@ function App({ project }) {
     const viewport = flow.getViewport();
     const snapshot = serialize(state.name.trim() || project.name, state.nodes, state.edges, viewport, state.wireStyle, state.groups);
     try {
+      const folder = await requestSaveFolder();
       const preview = await captureWorkspace(canvas.current);
       const view = flow.getViewport();
       const captured = current.current;
@@ -165,12 +168,13 @@ function App({ project }) {
         || view.x !== viewport.x || view.y !== viewport.y || view.zoom !== viewport.zoom) {
         throw new Error('A vászon megváltozott a képernyőkép készítése közben. Indítsd újra a mentést.');
       }
-      const { onDisk, remembered } = await saveProject(snapshot, preview, project.previousStarterSnapshot);
+      const { destination, remembered } = await saveProject(snapshot, preview, project.previousStarterSnapshot, folder);
       const latest = current.current;
       if (latest.name === state.name && latest.nodes === state.nodes && latest.edges === state.edges && latest.groups === state.groups && latest.wireStyle === state.wireStyle) setDirty(false);
-      setToast(onDisk ? "Projekt mentve a backups mappába." : "Projekt mentve ebben a böngészőben.");
-      announce("A projekt mentése sikerült.", 'success');
-      if (!remembered) announce("A mentés elérhető a projektválasztóban. A böngésző nem tudta eltárolni az indítóprojektet.", 'info');
+      const status = destination === 'folder' ? 'Projekt mentve a kijelölt mappába.' : 'A projekt letöltése elindult.';
+      setToast(status);
+      announce(status, 'success');
+      if (!remembered) announce('A böngésző nem tudta megjegyezni az indítóprojektet.', 'info');
     } catch (error) {
       setToast(error.uiMessage ?? (error.message || "A projekt mentése sikertelen."));
       announce(message('Mentési hiba · {0}', error.uiMessage ?? message(error.message || 'Ismeretlen hiba')), 'error');
@@ -316,6 +320,32 @@ function App({ project }) {
     setDirty(true);
   }
 
+  function applyCardTemplate(id, data, width) {
+    const graph = current.current;
+    const node = graph.nodes.find((item) => item.id === id);
+    if (!node) return;
+    const next = { ...node, data, width };
+    if (node.type === 'render') {
+      let scenes = 0;
+      let audio = 0;
+      for (const { target, targetHandle } of graph.edges) {
+        if (target !== id) continue;
+        const transition = portIndex(targetHandle, 'transition');
+        scenes = Math.max(scenes, portIndex(targetHandle, 'scene') + 1, transition < 0 ? 0 : transition + 2);
+        audio = Math.max(audio, portIndex(targetHandle, 'audio') + 1);
+      }
+      next.data = { ...data,
+        sceneDurations: Array.from({ length: Math.max(scenes, data.sceneDurations.length) }, (_, index) => data.sceneDurations[index] ?? null),
+        audioSlots: Array(Math.max(audio, data.audioSlots.length)).fill(null),
+      };
+    }
+    if (projectMediaSize([next]) + projectMediaSize(graph.nodes, id) > maxProjectMediaData) {
+      throw new Error('A projekt médiafájljai túllépik a méretkorlátot.');
+    }
+    setNodes((items) => items.map((item) => item.id === id ? { ...item, data: next.data, width: next.width } : item));
+    setDirty(true);
+  }
+
   function selectEdge(id) {
     setNodes((old) => old.map((node) => node.selected ? { ...node, selected: false } : node));
     setEdges((old) => old.map((edge) => Boolean(edge.selected) === (edge.id === id) ? edge : { ...edge, selected: edge.id === id }));
@@ -438,8 +468,7 @@ function App({ project }) {
     event.target.value = '';
     if (!file) return;
     try {
-      if (file.size > maxProjectMediaData + 1_000_000) throw new Error("A projektfájl túl nagy.");
-      loadImportedProject(readProject(JSON.parse(await file.text())));
+      loadImportedProject(readProject(await readProjectFile(file)));
     } catch (error) {
       const message = error instanceof SyntaxError ? "A fájl nem olvasható JSON-ként." : (error.uiMessage ?? error.message);
       setToast(message);
@@ -568,7 +597,7 @@ function App({ project }) {
         <div className="flow-canvas" ref={canvas} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/present-fflow')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
           <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
-            editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor }}>
+            editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, applyCardTemplate }}>
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               fitView={!project.viewport} fitViewOptions={project.saved ? { padding: 0.12, maxZoom: 1 } : starterFit} defaultViewport={project.viewport}
               minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false} deleteKeyCode={menuGroup ? null : ['Backspace', 'Delete']}
@@ -639,6 +668,7 @@ function App({ project }) {
           <label className="field">{t('Nyelv')}<Select value={language} onChange={(event) => setLanguage(event.target.value)}>
             {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
           </Select></label>
+          <SaveLibrarySettings />
         </div></details>
         <details><summary><Layers3 size={15} /> {t("Kijelölés")} <ChevronDown size={14} /></summary><div className="detail-body">
           {selected ? <><div className="selected-node"><NodeIcon type={selected.type} /><strong>{t(label[selected.type])}</strong></div>
