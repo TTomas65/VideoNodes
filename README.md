@@ -51,6 +51,10 @@ Az Átmenet **Előnézet** gombja a kártyához tartozó jelenetet és a követk
 
 ## Háttérkártya
 
+Mindhárom háttérmódban a **Beállítás mentése** az éppen szerkesztett stílust menti el. A kép mód mentése a betöltött képet és a képeffekt beállításait is tartalmazza. A **Mentések betöltése** a Háttérszerkesztő fejlécében nyílik meg, és az aktuális mód saját mentéseit és a hozzá tartozó bővítményeket mutatja. Betöltés után a **Háttérszerkesztő** előnézetében állíthatod tovább a mintát, az **Alkalmazás** gomb pedig átveszi a kártyára.
+
+A kártya fejlécében a **Kártyasablonok** a három módhoz telepíthető bővítményeket mutatja. A bővítményfájlok használhatók a beállított mentési mappából, illetve kézi fájlbeolvasással. A gyári példák és az új modulok formátuma a [háttérbővítmények leírásában](presets/extensions/background/README.md) találhatók.
+
 Az **FFmpeg render** kártya **Háttér** bemenete a jelenetek közös hátterét adja. Ha egy **Szöveg** kártya bal oldali **Háttér** bemenetére is kötsz háttérkártyát, az adott jelenet ezt használja az előnézetben és a renderelt videóban. Az egyedi háttér animációja a jelenet elején indul. Ha a jelenethez egyik bemeneten sem kapcsolódik háttér, fekete lesz. A renderelőhöz kötött közös háttér szöveg nélkül is renderelhető, a **Jelenet 01** hosszával.
 
 - **Képfeltöltés.** Válassz böngészőben megnyitható képet legfeljebb 25 MB méretig. Alakítsd ki az illesztést, a képkivágást, a nagyítást, az átlátszatlanságot és a mögöttes alapszínt. A böngésző állóképpé alakítja a fájlt a mentéshez.

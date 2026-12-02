@@ -1,0 +1,34 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.prism-light",
+  "title": "Prizmafény",
+  "data": {
+    "mode": "gradient",
+    "engine": "canvas-2d",
+    "animated": true,
+    "controls": [
+      { "key": "shadow", "type": "color", "label": "Árnyék színe", "initial": "#102131" },
+      { "key": "mid", "type": "color", "label": "Középtónus", "initial": "#515ca8" },
+      { "key": "light", "type": "color", "label": "Fény színe", "initial": "#ffb988" },
+      { "key": "glow", "type": "range", "label": "Prizma erőssége", "min": 0, "max": 1, "step": 0.01, "initial": 0.68 },
+      { "key": "speed", "type": "range", "label": "Sodródás sebessége", "min": 0, "max": 3, "step": 0.05, "initial": 0.7 }
+    ],
+    "layers": [
+      { "shape": "linear", "x": 0.07, "y": 0.9, "x2": 1, "y2": 0.07, "stops": [
+        { "at": 0, "color": "$shadow" },
+        { "at": ["add", 0.52, ["mul", 0.16, ["sin", ["mul", "$time", "$speed"]]]], "color": "$mid" },
+        { "at": 1, "color": "$light" }
+      ] },
+      { "shape": "radial", "blend": "screen", "opacity": "$glow",
+        "x": ["add", 0.55, ["mul", 0.28, ["sin", ["mul", "$time", "$speed"]]]],
+        "y": 0.48, "radius": 0.84, "stops": [
+          { "at": 0, "color": "$light", "alpha": 0.74 },
+          { "at": 0.35, "color": "$mid", "alpha": 0.36 },
+          { "at": 1, "color": "$light", "alpha": 0 }
+        ]
+      }
+    ]
+  }
+}

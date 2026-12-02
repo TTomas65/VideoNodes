@@ -1,0 +1,136 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.task-rows",
+  "title": "Teendősorok",
+  "data": {
+    "mode": "pattern",
+    "engine": "canvas-2d",
+    "animated": true,
+    "controls": [
+      {"key": "base", "type": "color", "label": "Alapszín", "initial": "#0b1425"},
+      {"key": "row", "type": "color", "label": "Sorok színe", "initial": "#314963"},
+      {"key": "accent", "type": "color", "label": "Kiemelőszín", "initial": "#72e1ce"},
+      {"key": "rows", "type": "range", "label": "Sorok száma", "min": 3, "max": 8, "step": 1, "initial": 6},
+      {"key": "speed", "type": "range", "label": "Animáció tempója", "min": 0.15, "max": 3, "step": 0.05, "unit": "×", "initial": 1},
+      {"key": "ticks", "type": "toggle", "label": "Pipák megjelenítése", "initial": true}
+    ],
+    "layers": [
+      {
+        "shape": "linear",
+        "x": 0.05,
+        "y": 0.95,
+        "x2": 0.94,
+        "y2": 0.03,
+        "stops": [{"at": 0, "color": "#060d1b"}, {"at": 0.73, "color": "$base"}, {"at": 1, "color": "$row", "alpha": 0.59}]
+      },
+      {
+        "shape": "radial",
+        "x": 0.74,
+        "y": 0.36,
+        "radius": 0.9,
+        "blend": "screen",
+        "stops": [{"at": 0, "color": "$accent", "alpha": 0.14}, {"at": 1, "color": "$accent", "alpha": 0}]
+      },
+      {
+        "shape": "rect",
+        "x": 0.23,
+        "y": 0.12,
+        "width": 0.54,
+        "height": 0.75,
+        "color": "$base",
+        "opacity": 0.73
+      },
+      {
+        "shape": "rect",
+        "x": 0.264,
+        "y": 0.17,
+        "width": 0.132,
+        "height": 0.007,
+        "color": "$accent",
+        "opacity": 0.65
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.261, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.216, ["mul", 0.56, "$fraction"]],
+        "width": 0.478,
+        "height": 0.055,
+        "color": "$row",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], 0.86]
+      },
+      {
+        "shape": "ellipse",
+        "repeat": "$rows",
+        "x": ["add", 0.288, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.244, ["mul", 0.56, "$fraction"]],
+        "width": 0.015,
+        "height": 0.027,
+        "color": "$accent",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], 0.82]
+      },
+      {
+        "shape": "ellipse",
+        "repeat": "$rows",
+        "x": ["add", 0.288, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.244, ["mul", 0.56, "$fraction"]],
+        "width": 0.011,
+        "height": 0.019,
+        "color": "$row",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["sub", 1, ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]]
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.313, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.241, ["mul", 0.56, "$fraction"]],
+        "width": ["add", 0.13, ["mul", 0.19, ["abs", ["sin", ["add", 1, ["mul", "$index", 2.4]]]]]],
+        "height": 0.0065,
+        "color": "$accent",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["sub", 0.76, ["mul", 0.43, ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]]]
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.284, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.242, ["mul", 0.56, "$fraction"]],
+        "width": 0.0032,
+        "height": 0.0095,
+        "color": "#f3fffd",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.287, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.247, ["mul", 0.56, "$fraction"]],
+        "width": 0.0032,
+        "height": 0.0095,
+        "color": "#f3fffd",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.29, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.24, ["mul", 0.56, "$fraction"]],
+        "width": 0.0032,
+        "height": 0.0095,
+        "color": "#f3fffd",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]
+      },
+      {
+        "shape": "rect",
+        "repeat": "$rows",
+        "x": ["add", 0.293, ["mul", -0.049, ["sub", 1, ["min", 1, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]]]],
+        "y": ["add", 0.234, ["mul", 0.56, "$fraction"]],
+        "width": 0.0032,
+        "height": 0.0095,
+        "color": "#f3fffd",
+        "opacity": ["mul", ["min", ["min", 1, ["max", 0, ["mul", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 7]]], ["min", 1, ["max", 0, ["mul", ["sub", 1, ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1]], 6]]]], ["mul", "$ticks", ["floor", ["add", ["mod", ["add", ["mul", ["mul", "$time", 0.22], "$speed"], ["mul", "$index", 0.137]], 1], 0.5]]]]
+      }
+    ]
+  }
+}

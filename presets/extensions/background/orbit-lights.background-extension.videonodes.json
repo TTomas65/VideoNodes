@@ -1,0 +1,37 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.orbit-lights",
+  "title": "Keringő fénypontok",
+  "data": {
+    "mode": "pattern",
+    "engine": "canvas-2d",
+    "animated": true,
+    "controls": [
+      { "key": "base", "type": "color", "label": "Alapszín", "initial": "#080e25" },
+      { "key": "light", "type": "color", "label": "Fénypontok színe", "initial": "#52e6f4" },
+      { "key": "count", "type": "range", "label": "Fénypontok száma", "min": 4, "max": 40, "step": 1, "initial": 19 },
+      { "key": "orbit", "type": "range", "label": "Pálya sugara", "min": 0.05, "max": 0.43, "step": 0.01, "initial": 0.29 },
+      { "key": "speed", "type": "range", "label": "Keringési sebesség", "min": -3, "max": 3, "step": 0.05, "initial": 0.45 },
+      { "key": "pulse", "type": "toggle", "label": "Pulzáló fények", "initial": true }
+    ],
+    "layers": [
+      { "shape": "rect", "color": "$base" },
+      { "shape": "radial", "blend": "screen", "x": 0.5, "y": 0.5, "radius": 0.73, "stops": [
+        { "at": 0, "color": "$light", "alpha": 0.15 }, { "at": 1, "color": "$light", "alpha": 0 }
+      ] },
+      { "shape": "radial", "repeat": "$count", "blend": "screen",
+        "opacity": ["sub", 1, ["mul", "$pulse", ["add", 0.3, ["mul", 0.28, ["cos", ["add", "$time", "$index"]]]]]],
+        "x": ["add", 0.5, ["mul", "$orbit", ["cos", ["add", ["mul", 6.283185, "$fraction"], ["mul", "$time", "$speed"]]]]],
+        "y": ["add", 0.5, ["mul", ["mul", 0.83, "$orbit"], ["sin", ["add", ["mul", 12.56637, "$fraction"], ["mul", "$time", "$speed"]]]]],
+        "radius": ["add", 0.04, ["mul", 0.035, ["abs", ["sin", ["mul", "$index", 2.4]]]]],
+        "stops": [
+          { "at": 0, "color": "#ffffff", "alpha": 1 },
+          { "at": 0.19, "color": "$light", "alpha": 0.86 },
+          { "at": 1, "color": "$light", "alpha": 0 }
+        ]
+      }
+    ]
+  }
+}

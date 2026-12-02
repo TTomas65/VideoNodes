@@ -1,7 +1,7 @@
 import { countLabel, formatNumber, t } from './i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Contrast, Focus, Grid3X3, Image, ImagePlus, Palette, Pause, Play, Plus, RotateCcw, Sparkles, Sun, Trash2, Waves, X, ZoomIn } from 'lucide-react';
+import { Contrast, Focus, FolderOpen, Grid3X3, Image, ImagePlus, Palette, Pause, Play, Plus, RotateCcw, Save, Sparkles, Sun, Trash2, Waves, X, ZoomIn } from 'lucide-react';
 import { gradientMotion, gradientShapes, imageFits, loadImage, movingBackground, prepareImage, presets } from './background';
 import { defaultImageEffect, imageEffectMoves, imageEffectOptions, imageEffects, prepareImageBackground } from './background-image-effects';
 import { imageGridTiming } from './background-image-grid';
@@ -12,6 +12,13 @@ import { resolutions } from './project';
 import { RangeInput } from './range-input';
 import { backgroundCapabilityIssue } from './browser-capabilities';
 import { CapabilityWarning } from './system-diagnostics';
+import { activeBackgroundExtension, backgroundModes, setBackgroundExtension } from './background-extension';
+import { applyBackgroundEntry, previewBackgroundExtension } from './background-library';
+import { BackgroundLibraryDialog } from './background-library-dialog';
+import { listBundledLibraryFiles } from './save-library';
+import midnightBlue from '../presets/bundled/blue.background.videonodes.json';
+
+const gradientPresets = [...presets, { ...midnightBlue.data.settings.gradient, label: midnightBlue.title }];
 
 function Slider({ label, unit = '%', min = 0, max = 100, step = 1, value, onChange, disabled }) {
   return <label className="background-slider">
@@ -65,32 +72,33 @@ function BackgroundImagePlacement({ data, set }) {
   </>;
 }
 
-export function BackgroundFields({ data, settings, capabilities, set, onImage, editing, onEdit, onClose }) {
+export function BackgroundFields({ data, settings, capabilities, set, onImage, editing, onEdit, onApply, onClose }) {
   const imageMode = data.mode === 'image';
   const patternMode = data.mode === 'pattern';
   const pattern = data.pattern ?? defaultPattern;
+  const extension = activeBackgroundExtension(data);
   return <>
     <label className="field">{t("Háttér típusa")}<Select aria-label={t("Háttér típusa")} value={data.mode} onChange={(event) => set('mode', event.target.value)}>
-      <option value="gradient">{t("Színátmenet és animáció")}</option><option value="pattern">{t("Generált minták")}</option><option value="image">{t("Képfeltöltés")}</option>
+      {Object.entries(backgroundModes).map(([mode, label]) => <option key={mode} value={mode}>{t(label)}</option>)}
     </Select></label>
     {(!imageMode || data.image) && !backgroundCapabilityIssue(data, capabilities)?.blocking && <div className="background-thumbnail"><Preview settings={settings} background={data} time={0} size={320} label={t("Háttér bélyegképe")} /></div>}
     {imageMode ? <>
       <BackgroundImageUpload data={data} onImage={onImage} />
-      {data.image && <div className="background-summary">
-        <span>{t(imageEffects[data.imageEffect?.effect ?? 'none'].label)}</span>
+      {(data.image || extension) && <div className="background-summary">
+        <span>{t(extension?.definition.title ?? imageEffects[data.imageEffect?.effect ?? 'none'].label)}</span>
         <span>{movingBackground(data) ? t("Animált") : t("Statikus")}</span>
       </div>}
     </> :
       <div className="background-summary">
-        <span>{patternMode ? backgroundPatternLabel(pattern) : t(gradientShapes[data.gradient.shape])}</span>
-        <span>{patternMode ? (pattern.animated ? t("Animált") : t("Statikus")) : t(gradientMotion[data.gradient.motion])}</span>
+        <span>{extension ? t(extension.definition.title) : patternMode ? backgroundPatternLabel(pattern) : t(gradientShapes[data.gradient.shape])}</span>
+        <span>{extension || patternMode ? t((extension ? movingBackground(data) : pattern.animated) ? 'Animált' : 'Statikus') : t(gradientMotion[data.gradient.motion])}</span>
       </div>}
     <button type="button" className="button" aria-haspopup="dialog" onClick={onEdit}><Palette size={15} /> {t("Háttér szerkesztése")}</button>
     {editing && (imageMode
-      ? <BackgroundImageDialog value={data} settings={settings} onImage={onImage} onClose={onClose} />
+      ? <BackgroundImageDialog value={data} settings={settings} onApply={onApply} onClose={onClose} />
       : patternMode
-        ? <PatternDialog value={pattern} settings={settings} capabilities={capabilities} onApply={(next) => set('pattern', next)} onClose={onClose} />
-        : <GradientDialog value={data.gradient} settings={settings} onApply={(gradient) => set('gradient', gradient)} onClose={onClose} />)}
+        ? <PatternDialog value={data} settings={settings} capabilities={capabilities} onApply={onApply} onClose={onClose} />
+        : <GradientDialog value={data} settings={settings} onApply={onApply} onClose={onClose} />)}
   </>;
 }
 
@@ -112,36 +120,90 @@ function GradientMonitor({ background, settings, running, size }) {
   return <Preview settings={settings} background={background} time={time} size={size} label={t("Háttér élő előnézete")} />;
 }
 
-function BackgroundDialog({ background, summary, moving, size = 960, settings, previewIssue, onApply, onClose, children }) {
+function BackgroundDialog({ background, summary, moving, size = 960, settings, previewIssue, onDraftChange, onApply, onClose, factoryPatterns, children }) {
   const dialog = useRef(null);
+  const surface = useRef(null);
   const title = useId();
   const [paused, setPaused] = useState(false);
+  const [library, setLibrary] = useState(null);
+  const [error, setError] = useState(null);
   const { width, height } = resolutions[settings.resolution];
+  const extension = activeBackgroundExtension(background);
   const imageEffect = background.imageEffect?.effect;
   const gridBlackout = imageEffect === 'grid' && background.imageEffect.tuning?.grid?.blackout === true;
   useEffect(() => { dialog.current.showModal(); }, []);
-  useEffect(() => { setPaused(false); }, [moving, background.gradient?.motion, background.pattern?.id, background.pattern?.style, imageEffect, gridBlackout]);
+  useEffect(() => { setPaused(false); }, [moving, background.gradient?.motion, background.pattern?.id, background.pattern?.style, imageEffect, gridBlackout, extension?.definition.id]);
 
-  return createPortal(<dialog ref={dialog} className="gradient-dialog" aria-labelledby={title} onClose={onClose}
+  function change(next) {
+    setError(null);
+    onDraftChange(next);
+  }
+
+  function apply() {
+    try {
+      onApply(background);
+      dialog.current.close();
+    } catch (issue) {
+      setError(issue.uiMessage ?? issue.message);
+    }
+  }
+
+  function capturePreview() {
+    if (background.mode === 'image' && !background.image) return undefined;
+    return surface.current?.querySelector('canvas')?.toDataURL('image/jpeg', 0.8);
+  }
+
+  return <>{createPortal(<dialog ref={dialog} className="gradient-dialog background-dialog" aria-labelledby={title} onClose={onClose}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="gradient-header"><Palette size={19} /><h2 id={title}>{t("Háttérszerkesztő")}</h2>
+      <button type="button" className="button background-load-button" aria-haspopup="dialog" onClick={() => setLibrary('load')}><FolderOpen size={15} />{t('Mentések betöltése')}</button>
       <button type="button" className="icon-button" aria-label={t("Háttérszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="gradient-workspace">
       <div className="gradient-preview">
         <div className="gradient-preview-bar"><strong>{t("Élő előnézet")}</strong><span>{width} × {height}</span></div>
-        <div className="gradient-surface">{previewIssue?.blocking ? <CapabilityWarning issue={previewIssue} />
-          : <GradientMonitor key={gridBlackout ? 'grid-blackout' : imageEffect} background={background} settings={settings}
-            running={moving && !paused} size={size} />}</div>
-        <div className="gradient-preview-footer"><span>{summary}</span>
+        <div className="gradient-surface" ref={surface}>{previewIssue?.blocking ? <CapabilityWarning issue={previewIssue} />
+          : <GradientMonitor key={extension?.definition.id ?? (gridBlackout ? 'grid-blackout' : imageEffect)} background={background} settings={settings}
+            running={moving && !paused && !library} size={size} />}</div>
+        <div className="gradient-preview-footer"><span>{extension ? t(extension.definition.title) : summary}</span>
           <button type="button" className="icon-button" disabled={!moving} aria-label={paused ? t("Animáció folytatása") : t("Animáció szüneteltetése")} title={paused ? t("Folytatás") : t("Szünet")} onClick={() => setPaused(!paused)}>{paused ? <Play size={15} /> : <Pause size={15} />}</button>
         </div>
       </div>
-      <div className="gradient-controls">{children}</div>
+      <div className="gradient-controls">
+        {factoryPatterns}
+        {(!extension || background.mode === 'image') && children}
+        {extension && <ExtensionControls instance={extension}
+          onChange={(instance) => change(setBackgroundExtension(background, instance))}
+          onRemove={() => change(setBackgroundExtension(background))} />}
+      </div>
     </div>
-    <footer className="gradient-footer"><button type="button" className="button" onClick={() => dialog.current.close()}>{t("Mégse")}</button>
-      <button type="button" className="button primary" onClick={() => { if (onApply() !== false) dialog.current.close(); }}>{t("Alkalmazás")}</button></footer>
-  </dialog>, document.body);
+    <footer className="gradient-footer">
+      <button type="button" className="button background-save-button" aria-haspopup="dialog" onClick={() => setLibrary('save')}><Save size={15} />{t('Beállítás mentése')}</button>
+      {error && <span className="background-error" role="alert">{t(error)}</span>}
+      <button type="button" className="button" onClick={() => dialog.current.close()}>{t("Mégse")}</button>
+      <button type="button" className="button primary" onClick={apply}>{t("Alkalmazás")}</button>
+    </footer>
+  </dialog>, document.body)}
+  {library && <BackgroundLibraryDialog background={background} settings={settings} operation={library}
+    capturePreview={capturePreview} onApply={(entry) => change(applyBackgroundEntry(background, entry))} onClose={() => setLibrary(null)} />}
+  </>;
+}
+
+function ExtensionControls({ instance, onChange, onRemove }) {
+  const { definition, values } = instance;
+  const set = (key, value) => onChange({ ...instance, values: { ...values, [key]: value } });
+  return <section><h3>{t(definition.title)}</h3>
+    {definition.controls.map(({ key, label, type, min, max, step, unit }) => {
+      if (type === 'color') return <label className="field field-inline" key={key}>{t(label)}
+        <Color label={t(label)} value={values[key]} onChange={(value) => set(key, value)} />
+      </label>;
+      if (type === 'toggle') return <label className="pattern-toggle" key={key}>
+        <input type="checkbox" checked={values[key]} onChange={(event) => set(key, event.target.checked)} />{t(label)}
+      </label>;
+      return <Slider key={key} label={t(label)} min={min} max={max} step={step} unit={unit} value={values[key]} onChange={(value) => set(key, value)} />;
+    })}
+    <button className="button" type="button" onClick={onRemove}><RotateCcw size={14} />{t('Beépített háttér visszaállítása')}</button>
+  </section>;
 }
 
 const effectIcons = { none: Image, zoom: ZoomIn, wave: Waves, light: Sun, mono: Contrast, grid: Grid3X3, focus: Focus, glints: Sparkles };
@@ -257,41 +319,28 @@ function ImageEffectControls({ value, settings, onChange }) {
   </section>;
 }
 
-function BackgroundImageDialog({ value, settings, onImage, onClose }) {
+function BackgroundImageDialog({ value, settings, onApply, onClose }) {
   const [draft, setDraft] = useState(value);
   const effect = draft.imageEffect ?? defaultImageEffect;
-  const [error, setError] = useState('');
-  const tune = (key, next) => {
-    setError('');
-    setDraft((current) => ({ ...current, [key]: next }));
-  };
-
-  function apply() {
-    try {
-      const settings = Object.fromEntries(['fit', 'x', 'y', 'zoom', 'opacity', 'matte', 'imageEffect']
-        .filter((key) => draft[key] !== value[key]).map((key) => [key, draft[key]]));
-      if (draft.image !== value.image || Object.keys(settings).length) onImage(draft.image, settings);
-    } catch (issue) {
-      setError(issue.uiMessage ?? issue.message);
-      return false;
-    }
-  }
+  const tune = (key, next) => setDraft((current) => ({ ...current, [key]: next }));
 
   return <BackgroundDialog background={draft} settings={settings} summary={draft.image ? t(imageEffects[effect.effect].label) : t("Képfeltöltés")}
-    moving={movingBackground(draft)} onApply={apply} onClose={onClose}>
-    <section><h3>{t("Háttérkép")}</h3><BackgroundImageUpload data={draft} onImage={(image) => tune('image', image)} />
-      {error && <p className="background-error" role="alert">{t(error)}</p>}
-    </section>
-    <ImageEffectGallery background={draft} selected={effect.effect} onSelect={(next) => {
-      if (next !== effect.effect) tune('imageEffect', { ...effect, effect: next });
-    }} />
-    <ImageEffectControls value={effect} settings={settings} onChange={(next) => tune('imageEffect', next)} />
+    moving={movingBackground(draft)} onDraftChange={setDraft} onApply={onApply} onClose={onClose}>
+    <section><h3>{t("Háttérkép")}</h3><BackgroundImageUpload data={draft} onImage={(image) => tune('image', image)} /></section>
+    {!activeBackgroundExtension(draft) && <>
+      <ImageEffectGallery background={draft} selected={effect.effect} onSelect={(next) => {
+        if (next !== effect.effect) tune('imageEffect', { ...effect, effect: next });
+      }} />
+      <ImageEffectControls value={effect} settings={settings} onChange={(next) => tune('imageEffect', next)} />
+    </>}
     {draft.image && <section><h3>{t('Kép elhelyezése')}</h3><BackgroundImagePlacement data={draft} set={tune} /></section>}
   </BackgroundDialog>;
 }
 
 function GradientDialog({ value, settings, onApply, onClose }) {
-  const [draft, setDraft] = useState(value);
+  const [background, setBackground] = useState(value);
+  const draft = background.gradient;
+  const setDraft = (change) => setBackground((old) => ({ ...old, gradient: change(old.gradient) }));
   const set = (key, next) => setDraft((old) => ({ ...old, [key]: next }));
   const moving = draft.motion !== 'still';
   const ramp = [...draft.stops].sort((a, b) => a.at - b.at).map(({ color, at }) => `${color} ${at}%`).join(', ');
@@ -311,9 +360,9 @@ function GradientDialog({ value, settings, onApply, onClose }) {
     set('stops', [...draft.stops, { color: '#f0b8b5', at: Math.round(start + largest / 2) }]);
   }
 
-  return <BackgroundDialog background={{ mode: 'gradient', gradient: draft }} settings={settings} moving={moving}
-    summary={`${t(gradientShapes[draft.shape])} · ${t(gradientMotion[draft.motion])}`} onApply={() => onApply(draft)} onClose={onClose}>
-        <section><h3>{t("Minták")}</h3><div className="gradient-presets">{presets.map(({ label, shape, stops }) => <button type="button" key={label} onClick={() => setDraft((old) => ({ ...old, shape, stops }))}>
+  return <BackgroundDialog background={background} settings={settings} moving={movingBackground(background)}
+    summary={`${t(gradientShapes[draft.shape])} · ${t(gradientMotion[draft.motion])}`} onDraftChange={setBackground} onApply={onApply} onClose={onClose}>
+        <section><h3>{t("Minták")}</h3><div className="gradient-presets">{gradientPresets.map(({ label, shape, stops, angle }) => <button type="button" key={label} onClick={() => setDraft((old) => ({ ...old, shape, stops, ...(angle !== undefined && { angle }) }))}>
           <span style={{ background: `linear-gradient(125deg, ${stops.map(({ color }) => color).join(', ')})` }} />{t(label)}
         </button>)}</div></section>
         <section><h3>{t("Színek")}</h3><div className="gradient-ramp" style={{ background: `linear-gradient(90deg, ${ramp})` }} />
@@ -357,15 +406,18 @@ const templateTiles = Object.values(backgroundPatterns).map(({ id, label, styles
 });
 const generatedTiles = templateTiles.filter(({ family }) => !family);
 const vantaTiles = templateTiles.filter(({ family }) => family === 'vanta');
+const factoryPatternTiles = listBundledLibraryFiles(['background-extension'])
+  .filter(({ data }) => data.mode === 'pattern')
+  .map((entry) => ({ id: entry.id, label: entry.title, background: previewBackgroundExtension(entry) }));
 
-function PatternTiles({ items, selected, settings, capabilities, onSelect }) {
+function PatternTiles({ items, selected, settings, capabilities, onSelect, time = 0 }) {
   return <div className="pattern-library">
     {items.map(({ id, label, background }) => {
       const issue = backgroundCapabilityIssue(background, capabilities);
       return <button key={id} type="button" className="button" title={issue?.blocking ? t(issue.notice) : undefined}
-      aria-label={t(label)} aria-pressed={selected === id} onClick={() => { if (selected !== id) onSelect(background.pattern); }}>
+      aria-label={t(label)} aria-pressed={selected === id} onClick={() => { if (selected !== id) onSelect(background); }}>
       {issue?.blocking ? <div className="pattern-unavailable" aria-hidden="true"><Image size={14} /></div>
-        : <Preview settings={settings} background={background} time={0} size={144} />}
+        : <Preview settings={settings} background={background} time={time} size={144} />}
       <span>{t(label)}</span>
       </button>;
     })}
@@ -373,7 +425,10 @@ function PatternTiles({ items, selected, settings, capabilities, onSelect }) {
 }
 
 function PatternDialog({ value, settings, capabilities, onApply, onClose }) {
-  const [draft, setDraft] = useState(value);
+  const [background, setBackground] = useState(() => value.pattern ? value : { ...value, pattern: defaultPattern });
+  const draft = background.pattern;
+  const setDraft = (next) => setBackground((old) => ({ ...old, pattern: typeof next === 'function' ? next(old.pattern) : next }));
+  const pickPattern = ({ pattern }) => setDraft(pattern);
   const template = backgroundPattern(draft);
   const styles = templateTiles.find(({ id }) => id === template.id).styles;
   const set = (key, next) => setDraft((old) => ({ ...old, [key]: next }));
@@ -382,19 +437,22 @@ function PatternDialog({ value, settings, capabilities, onApply, onClose }) {
     setDraft((old) => ({ ...old, [key]: old[key].map((item, i) => i === index ? next : item) }));
   }
 
-  const background = { mode: 'pattern', pattern: draft };
   const issue = backgroundCapabilityIssue(background, capabilities);
-  return <BackgroundDialog background={background} settings={settings} moving={draft.animated && !issue?.blocking} size={640} previewIssue={issue}
-    summary={`${backgroundPatternLabel(draft)} · ${draft.animated ? t("Animált") : t("Statikus")}`} onApply={() => onApply(draft)} onClose={onClose}>
+  return <BackgroundDialog background={background} settings={settings} moving={movingBackground(background) && !issue?.blocking} size={640} previewIssue={issue}
+    summary={`${backgroundPatternLabel(draft)} · ${draft.animated ? t("Animált") : t("Statikus")}`} onDraftChange={setBackground} onApply={onApply} onClose={onClose}
+    factoryPatterns={<section><h3>{t('Gyári bővítmények')}</h3>
+      <PatternTiles items={factoryPatternTiles} selected={activeBackgroundExtension(background)?.definition.id} settings={settings} time={1}
+        onSelect={(sample) => setBackground((current) => setBackgroundExtension(current, activeBackgroundExtension(sample)))} />
+    </section>}>
     <section><h3>Vanta.js</h3>
       {issue && !issue.blocking && <CapabilityWarning issue={issue} />}
-      <PatternTiles items={vantaTiles} selected={draft.id} settings={settings} capabilities={capabilities} onSelect={setDraft} />
+      <PatternTiles items={vantaTiles} selected={draft.id} settings={settings} capabilities={capabilities} onSelect={pickPattern} />
     </section>
     <section><h3>{t("Generált minták")}</h3>
-      <PatternTiles items={generatedTiles} selected={draft.id} settings={settings} onSelect={setDraft} />
+      <PatternTiles items={generatedTiles} selected={draft.id} settings={settings} onSelect={pickPattern} />
     </section>
     {styles.length > 0 && <section><h3>{t("Stílusok")}</h3>
-      <PatternTiles items={styles} selected={draft.style ?? 'original'} settings={settings} onSelect={setDraft} />
+      <PatternTiles items={styles} selected={draft.style ?? 'original'} settings={settings} onSelect={pickPattern} />
     </section>}
     <section><h3>{t("Színek")}</h3>
       {template.colorLabels.map((label, index) => <div key={label} className="pattern-color">

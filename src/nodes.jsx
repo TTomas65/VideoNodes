@@ -6,6 +6,8 @@ import { Clapperboard, Cog, Download, Eye, FastForward, Image, Library, Maximize
 import { audioPort, backgroundPort, cardMaxWidth, cardWidths, defaults, formats, label, linkedBackground, maxProjectMediaData, minCardWidths, outgoingRender, projectMediaSize, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
+import { BackgroundLibraryDialog } from './background-library-dialog';
+import { applyBackgroundEntry } from './background-library';
 import { Color, Seconds, Select } from './fields';
 import { FontPicker } from './font-picker';
 import { loadCaptionFonts } from './caption-fonts';
@@ -66,8 +68,11 @@ function Card({ id, type, selected, children, input, output, ports, videoFormat,
         onClick={() => type === 'text' ? setEditorNodeId(id) : setTemplatesOpen(true)}><Library size={15} /></button>
       <button type="button" className="icon-button node-close nodrag" title={t("{0} törlése", t(label[type]))} aria-label={t("{0} törlése", t(label[type]))} onClick={() => deleteNode(id)}><X size={15} /></button>
     </header>
-    {templatesOpen && node && <Suspense fallback={null}><CardTemplateDialog node={node} icon={typeIcons[type]}
-      onApply={(data, width) => applyCardTemplate(id, data, width)} onClose={() => setTemplatesOpen(false)} /></Suspense>}
+    {templatesOpen && node && (type === 'background'
+      ? <BackgroundLibraryDialog background={node.data} settings={outgoingRender(id, nodes, edges)?.data ?? defaults.render} operation="extensions"
+        onApply={(entry) => applyCardTemplate(id, applyBackgroundEntry(node.data, entry), width)} onClose={() => setTemplatesOpen(false)} />
+      : <Suspense fallback={null}><CardTemplateDialog node={node} icon={typeIcons[type]}
+        onApply={(data, width) => applyCardTemplate(id, data, width)} onClose={() => setTemplatesOpen(false)} /></Suspense>)}
     {ports ? ports(inputPort, outputPort) : <div className="port-row">
       {inputName ? inputPort(inputHandle, inputName) : <span />}
       {outputPort}
@@ -152,12 +157,14 @@ function TextNode({ id, data, selected, width }) {
   </Card>;
 }
 
-function BackgroundNode({ id, data, selected }) {
-  const { nodes, edges, capabilities, updateNode, updateImage, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
+function BackgroundNode({ id, data, selected, width }) {
+  const { nodes, edges, capabilities, updateNode, updateImage, applyCardTemplate, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
   const settings = outgoingRender(id, nodes, edges)?.data ?? defaults.render;
   return <Card id={id} type="background" selected={selected} output={t("Háttér")}>
     <BackgroundFields data={data} settings={settings} capabilities={capabilities} set={(key, value) => updateNode(id, key, value)} onImage={(image, options) => updateImage(id, image, options)}
-      editing={editorNodeId === id} onEdit={() => setEditorNodeId(id)} onClose={() => closeNodeEditor(id)} />
+      editing={editorNodeId === id} onEdit={() => setEditorNodeId(id)} onApply={(next) => {
+      if (next !== data) applyCardTemplate(id, next, width ?? cardWidths.background);
+    }} onClose={() => closeNodeEditor(id)} />
   </Card>;
 }
 

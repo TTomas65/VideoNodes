@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { activeBackgroundExtension } from './background-extension.js';
 import { gradientLabPatterns } from './gradient-lab-presets';
 import { plasmaOrbPattern } from './plasma-orb';
 import { vantaPatterns } from './vanta-patterns';
@@ -37,7 +38,7 @@ export const defaultPattern = readBackgroundPattern();
 
 export function backgroundPatternLoads(backgrounds) {
   const templates = new Set(backgrounds.flatMap((background) =>
-    background?.mode === 'pattern' ? [backgroundPattern(background.pattern)] : []));
+    background?.mode === 'pattern' && !activeBackgroundExtension(background) ? [backgroundPattern(background.pattern)] : []));
   return [...templates].flatMap((template) => template.load ? [template.load()] : []);
 }
 

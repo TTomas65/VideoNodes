@@ -1,4 +1,5 @@
 import { backgroundPattern } from './background-patterns';
+import { activeBackgroundExtension } from './background-extension';
 import { message } from './i18n';
 
 export function supportsFloatTargets(gl, webgl2) {
@@ -119,7 +120,7 @@ const unavailable = (title, ...args) => ({ blocking: true, notice: message(title
 const canvasIssue = () => unavailable('A kártya képi megjelenítéséhez Canvas 2D szükséges.');
 
 export function backgroundCapabilityIssue(data, caps) {
-  if (!caps || data?.mode !== 'pattern') return null;
+  if (!caps || data?.mode !== 'pattern' || activeBackgroundExtension(data)) return null;
   const pattern = backgroundPattern(data.pattern);
   if (pattern.family !== 'vanta' || pattern.id === 'vanta-topology') return null;
   const gl = vantaWebGl(caps);

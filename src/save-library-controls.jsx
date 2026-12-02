@@ -3,7 +3,7 @@ import { FolderOpen, RotateCcw, Upload } from 'lucide-react';
 import { localizedError, message, t } from './i18n';
 import { chooseSaveFolder, clearSaveFolder, connectDownloadFolder, directoryPickerAvailable, importLibraryFiles, requestReadFolder, useLibraryFolder, useSaveFolder } from './save-library';
 
-export function LibraryImport({ kinds, onRefresh, foldersOnly = false }) {
+export function LibraryImport({ kinds, onRefresh, foldersOnly = false, matches = () => true }) {
   const folder = useLibraryFolder();
   const saveFolder = useSaveFolder();
   const canConnectDownloads = !saveFolder && directoryPickerAvailable();
@@ -21,7 +21,7 @@ export function LibraryImport({ kinds, onRefresh, foldersOnly = false }) {
     try {
       const entries = await importLibraryFiles(files);
       onRefresh?.();
-      const count = kinds ? entries.filter((entry) => kinds.includes(entry.kind)).length : entries.length;
+      const count = entries.filter((entry) => (!kinds || kinds.includes(entry.kind)) && matches(entry)).length;
       setNotice(count ? message('Beolvasott találatok száma: {0}', count) : message('A kiválasztott fájlok között nincs ide illő VideoNodes-mentés.'));
     } catch {
       setNotice(message('A böngésző nem tudta eltárolni a beolvasott fájlokat.'));

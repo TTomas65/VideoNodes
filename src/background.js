@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { defaultPattern, paintBackgroundPattern, readBackgroundPattern } from './background-patterns';
 import { imageEffectMoves, prepareImageBackground, readImageEffect } from './background-image-effects.js';
+import { activeBackgroundExtension, paintBackgroundExtension, readBackgroundExtensions } from './background-extension.js';
 
 export const gradientShapes = { linear: 'Lineáris', radial: 'Radiális', lights: 'Fényfoltok' };
 export const gradientMotion = { still: 'Statikus', rotate: 'Forgatás', drift: 'Sodródás', pulse: 'Pulzálás' };
@@ -40,6 +41,7 @@ function readGradient(value = {}) {
 export function readBackground(value) {
   const image = value.image;
   const imageEffect = readImageEffect(value.imageEffect);
+  const extensions = readBackgroundExtensions(value.extensions);
   if (image != null && (typeof image.src !== 'string' || image.src.length > maxImageData || !/^data:image\/(?:webp|png|jpeg);base64,[\w+/=]+$/.test(image.src))) {
     throw new Error('A projekt érvénytelen háttérképet tartalmaz.');
   }
@@ -49,6 +51,7 @@ export function readBackground(value) {
     ...(value.mode === 'pattern' || value.pattern ? { pattern: readBackgroundPattern(value.pattern) } : {}),
     image: image ? { src: image.src, name: typeof image.name === 'string' ? image.name.slice(0, 120) : t('Háttérkép') } : null,
     ...(imageEffect && { imageEffect }),
+    ...(Object.keys(extensions).length > 0 && { extensions }),
     fit: Object.hasOwn(imageFits, value.fit) ? value.fit : defaultBackground.fit,
     x: range(value.x, 0, 100, defaultBackground.x), y: range(value.y, 0, 100, defaultBackground.y),
     zoom: range(value.zoom, 100, 220, defaultBackground.zoom), opacity: range(value.opacity, 0, 100, defaultBackground.opacity),
@@ -87,6 +90,8 @@ export async function prepareImage(file) {
 }
 
 export function movingBackground(background) {
+  const extension = activeBackgroundExtension(background);
+  if (extension) return extension.definition.animated && usableBackground(background);
   if (background?.mode === 'pattern') {
     const pattern = background.pattern ?? defaultPattern;
     return pattern.animated && pattern.speed !== 0;
@@ -98,16 +103,30 @@ export const usableBackground = (background) => background && (background.mode !
 export const backgroundImageSources = (backgrounds) => [...new Set(backgrounds.flatMap((background) =>
   background?.mode === 'image' && background.image ? [background.image.src] : []))];
 
+export function prepareBackgroundImage(ctx, width, height, background, image) {
+  const extension = activeBackgroundExtension(background);
+  if (!extension) return prepareImageBackground(ctx, width, height, background, image);
+  const paintImage = prepareImageBackground(ctx, width, height, { ...background, imageEffect: undefined }, image);
+  return (time) => {
+    paintImage(time);
+    if (image) paintBackgroundExtension(ctx, width, height, extension, time);
+  };
+}
+
 export function paintBackground(ctx, width, height, background, image, time) {
+  if (background.mode === 'image') {
+    prepareBackgroundImage(ctx, width, height, background, image)(time);
+    return;
+  }
+  const extension = activeBackgroundExtension(background);
+  if (extension) {
+    paintBackgroundExtension(ctx, width, height, extension, time);
+    return;
+  }
   if (background.mode === 'pattern') {
     paintBackgroundPattern(ctx, width, height, background.pattern ?? defaultPattern, time);
     return;
   }
-  if (background.mode === 'image') {
-    prepareImageBackground(ctx, width, height, background, image)(time);
-    return;
-  }
-
   const gradient = background.gradient;
   const phase = time / gradient.period * Math.PI * 2;
   const strength = gradient.intensity / 100;

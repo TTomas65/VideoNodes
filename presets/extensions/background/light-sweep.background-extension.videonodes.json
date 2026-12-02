@@ -1,0 +1,33 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.light-sweep",
+  "title": "Fénypászta",
+  "data": {
+    "mode": "image",
+    "engine": "canvas-2d",
+    "animated": true,
+    "controls": [
+      { "key": "light", "type": "color", "label": "Fénysáv színe", "initial": "#f8d5ae" },
+      { "key": "strength", "type": "range", "label": "Fénysáv erőssége", "min": 0, "max": 1, "step": 0.01, "initial": 0.48 },
+      { "key": "span", "type": "range", "label": "Fénysáv szélessége", "min": 0.05, "max": 0.6, "step": 0.01, "initial": 0.24 },
+      { "key": "speed", "type": "range", "label": "Pásztázás sebessége", "min": 0.05, "max": 1.5, "step": 0.05, "initial": 0.27 }
+    ],
+    "layers": [
+      { "shape": "linear", "blend": "screen", "opacity": "$strength",
+        "x": ["sub", ["sub", ["mod", ["mul", ["add", "$time", 1.8], "$speed"], 2.7], 0.78], "$span"],
+        "y": 0.46,
+        "x2": ["add", ["sub", ["mod", ["mul", ["add", "$time", 1.8], "$speed"], 2.7], 0.78], "$span"],
+        "y2": 0.55,
+        "stops": [
+          { "at": 0, "color": "$light", "alpha": 0 },
+          { "at": 0.34, "color": "$light", "alpha": 0.36 },
+          { "at": 0.5, "color": "$light", "alpha": 1 },
+          { "at": 0.66, "color": "$light", "alpha": 0.36 },
+          { "at": 1, "color": "$light", "alpha": 0 }
+        ]
+      }
+    ]
+  }
+}

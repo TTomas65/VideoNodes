@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { accessBrowserStore } from './browser-store';
 import { localizedError } from './i18n';
+import { readBackgroundExtension } from './background-extension';
+import bundledBackgroundExtensions from '../presets/extensions/background/index.js';
 
 const folderKey = 'videonodes:folder';
 const downloadFolderKey = 'videonodes:download-folder';
@@ -9,7 +11,7 @@ const hiddenKey = 'videonodes:hidden:';
 const format = 'VideoNodes';
 const maxFileSize = 42_000_000;
 const cardKinds = ['background', 'transition', 'audio', 'render', 'video'];
-const fileKinds = ['project', 'text-style', 'text-card', ...cardKinds];
+const fileKinds = ['project', 'text-style', 'text-card', ...cardKinds, 'background-extension'];
 const nodeKinds = new Set(['text', ...cardKinds]);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const projectShape = (value) => value?.version === 1 && Array.isArray(value.nodes) && Array.isArray(value.edges) &&
@@ -102,12 +104,16 @@ function readDocument(value, file) {
     if (value.version !== 1 || !fileKinds.includes(value.kind) || typeof value.id !== 'string' || !value.id.trim() ||
       typeof value.title !== 'string' || !value.title.trim() || !object(value.data)) return null;
     if (value.kind === 'project' && !projectShape(value.data)) return null;
-    if (value.kind === 'text-style' || value.kind === 'text-card') {
+    let data = value.data;
+    if (value.kind === 'background-extension') {
+      data = readBackgroundExtension({ ...data, id: value.id, title: value.title });
+      if (!data) return null;
+    } else if (value.kind === 'text-style' || value.kind === 'text-card') {
       if (`text-${value.data.kind}` !== value.kind || typeof value.data.caption?.text !== 'string') return null;
     } else if (value.kind !== 'project' && !object(value.data.settings)) return null;
     return { id: value.id.slice(0, 256), kind: value.kind, title: value.title.slice(0, 128),
       at: Number.isFinite(value.at) && Math.abs(value.at) <= 8.64e15 ? value.at : 0,
-      preview: validPreview(value.preview), data: value.data };
+      preview: validPreview(value.preview), data };
   }
   if (legacyId && projectShape(value)) {
     return { id: legacyId, kind: 'project', title: typeof value.name === 'string' ? value.name.slice(0, 128) : file.name,
@@ -185,8 +191,8 @@ export async function saveLibraryDocument(document, folder) {
 }
 
 const underPrefix = (prefix) => IDBKeyRange.bound(prefix, `${prefix}\uffff`);
-const bundled = Object.values(import.meta.glob('../presets/bundled/**/*.json', { eager: true, import: 'default' }))
-  .map((value) => readDocument(value)).filter(Boolean);
+const bundledPresets = Object.values(import.meta.glob('../presets/bundled/**/*.json', { eager: true, import: 'default' }));
+const bundled = [...bundledPresets, ...bundledBackgroundExtensions].map((value) => readDocument(value)).filter(Boolean);
 
 export const listBundledLibraryFiles = (kinds) => bundled.filter(({ kind }) => kinds.includes(kind))
   .map((item) => ({ ...item, source: 'bundled', hidden: false }));
@@ -243,15 +249,16 @@ export async function listLibraryFiles(requestedKinds) {
       const files = requestedKinds.map((kind) => store.getAll(underPrefix(`${fileKey}${kind}:`)));
       const hidden = store.getAll(underPrefix(hiddenKey));
       return () => [files.flatMap((request) => request.result), new Set(hidden.result)];
-    }).catch(() => [[], []]),
+    }).catch(() => [[], new Set()]),
   ]);
   const [files, hidden] = browser;
   const seen = new Set();
   const entries = [];
   for (const [source, items] of [['bundled', bundled], ['folder', folder], ['library', files]]) {
     for (const item of [...items].sort((a, b) => b.at - a.at)) {
-      if (!selected.has(item.kind) || seen.has(item.id)) continue;
-      seen.add(item.id);
+      const key = `${item.kind}:${item.id}`;
+      if (!selected.has(item.kind) || seen.has(key)) continue;
+      seen.add(key);
       entries.push({ ...item, source, hidden: source !== 'bundled' && hidden.has(item.id) });
     }
   }
