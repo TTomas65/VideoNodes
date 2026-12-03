@@ -1,0 +1,16 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.light-streaks",
+  "title": "Áramló fénycsíkok",
+  "data": {
+    "mode": "pattern",
+    "engine": "light-streaks",
+    "animated": true,
+    "initial": {
+      "preset": "original",
+      "seed": 412
+    }
+  }
+}

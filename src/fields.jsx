@@ -20,12 +20,12 @@ export function Color({ value, onChange, label }) {
   </>;
 }
 
-export function GradientPalette({ value, onChange }) {
+export function GradientPalette({ value, onChange, maxStops, showAngle }) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" className="button add-gradient-color" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Színátmenet generálása")}</button>
     {open && <Suspense fallback={null}>
-      <ColorPalette value={value.stops[0].color} initialGradient={value} onApply={(color) => onChange({
+      <ColorPalette value={value.stops[0].color} initialGradient={value} maxStops={maxStops} showAngle={showAngle} onApply={(color) => onChange({
         stops: value.stops.map((stop, index) => index ? stop : { ...stop, color }),
       })} onGradient={(gradient) => onChange({ ...gradient, shape: 'linear' })} onClose={() => setOpen(false)} />
     </Suspense>}

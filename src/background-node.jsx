@@ -12,9 +12,10 @@ import { resolutions } from './project';
 import { RangeInput } from './range-input';
 import { backgroundCapabilityIssue } from './browser-capabilities';
 import { CapabilityWarning } from './system-diagnostics';
-import { activeBackgroundExtension, backgroundModes, setBackgroundExtension } from './background-extension';
+import { activeBackgroundExtension, backgroundExtensionInstance, backgroundModes, setBackgroundExtension } from './background-extension';
 import { applyBackgroundEntry, previewBackgroundExtension } from './background-library';
 import { BackgroundLibraryDialog } from './background-library-dialog';
+import { changeLightStreakSetting, lightStreakGradientStops, lightStreaksEngine } from './light-streaks-settings';
 import { listBundledLibraryFiles } from './save-library';
 import midnightBlue from '../presets/bundled/blue.background.videonodes.json';
 
@@ -191,19 +192,65 @@ function BackgroundDialog({ background, summary, moving, size = 960, settings, p
 
 function ExtensionControls({ instance, onChange, onRemove }) {
   const { definition, values } = instance;
-  const set = (key, value) => onChange({ ...instance, values: { ...values, [key]: value } });
-  return <section><h3>{t(definition.title)}</h3>
-    {definition.controls.map(({ key, label, type, min, max, step, unit }) => {
+  const lightStreaks = definition.engine === lightStreaksEngine;
+  const set = (key, value) => onChange({ ...instance, values: lightStreaks ? changeLightStreakSetting(values, key, value) : { ...values, [key]: value } });
+  const groups = new Map();
+  for (const field of definition.controls) {
+    if (lightStreaks && field.group === 'Színátmenet' && field.key !== 'gradMode' &&
+      (values.gradMode === 'off' || (field.type === 'stops' && values.gradPreset !== 'custom'))) continue;
+    const group = field.group ?? definition.title;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(field);
+  }
+  return <>{lightStreaks && <section>
+    <h3>{t(definition.title)}</h3>
+    <button className="button" type="button" onClick={() => onChange({
+      ...instance, values: { ...values, randomLayout: true, seed: (Math.round(values.seed) + 1) % 10000 },
+    })}><Sparkles size={14} />{t('Fénysávok újragenerálása')}</button>
+    <button className="button" type="button" onClick={() => onChange(backgroundExtensionInstance(definition))}><RotateCcw size={14} />{t('Effekt alapértékei')}</button>
+  </section>}
+  {[...groups].map(([group, fields]) => <section key={group}><h3>{t(group)}</h3>
+    {lightStreaks && group === 'Színátmenet' && <GradientPalette maxStops={8} showAngle={false}
+      value={{ stops: [...lightStreakGradientStops(values)].sort((a, b) => a.at - b.at) }}
+      onChange={({ stops }) => onChange({ ...instance, values: { ...values, gradStops: stops, gradPreset: 'custom',
+        gradMode: values.gradMode === 'off' ? 'horizontal' : values.gradMode } })} />}
+    {fields.map(({ key, label, type, min, max, step, unit, options }) => {
+      const update = (value) => set(key, value);
       if (type === 'color') return <label className="field field-inline" key={key}>{t(label)}
-        <Color label={t(label)} value={values[key]} onChange={(value) => set(key, value)} />
+        <Color label={t(label)} value={values[key]} onChange={update} />
       </label>;
       if (type === 'toggle') return <label className="pattern-toggle" key={key}>
-        <input type="checkbox" checked={values[key]} onChange={(event) => set(key, event.target.checked)} />{t(label)}
+        <input type="checkbox" checked={values[key]} onChange={(event) => update(event.target.checked)} />{t(label)}
       </label>;
-      return <Slider key={key} label={t(label)} min={min} max={max} step={step} unit={unit} value={values[key]} onChange={(value) => set(key, value)} />;
+      if (type === 'choice') return <label className="field" key={key}>{t(label)}
+        <Select aria-label={t(label)} value={values[key]} onChange={(event) => update(event.target.value)}>
+          {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+        </Select>
+      </label>;
+      if (type === 'stops') return <ExtensionStops key={key} label={label} stops={values[key]} onChange={update} />;
+      return <Slider key={key} label={t(label)} min={min} max={max} step={step} unit={unit} value={values[key]} onChange={update} />;
     })}
+  </section>)}
+  <section>
     <button className="button" type="button" onClick={onRemove}><RotateCcw size={14} />{t('Beépített háttér visszaállítása')}</button>
-  </section>;
+  </section></>;
+}
+
+function ExtensionStops({ label, stops, onChange }) {
+  const sorted = [...stops].sort((a, b) => a.at - b.at);
+  const ramp = sorted.map(({ color, at }) => `${color} ${at}%`).join(', ');
+  const update = (index, patch) => onChange(stops.map((stop, i) => i === index ? { ...stop, ...patch } : stop));
+  return <>
+    <strong>{t(label)}</strong><div className="gradient-ramp" style={{ background: `linear-gradient(90deg, ${ramp})` }} />
+    {stops.map(({ color, at }, index) => <div className="gradient-stop" key={index}>
+      <Color label={t('{0}. szín', index + 1)} value={color} onChange={(value) => update(index, { color: value })} />
+      <Slider label={t('{0}. szín helye', index + 1)} value={at} onChange={(value) => update(index, { at: value })} />
+      <button type="button" className="icon-button" disabled={stops.length <= 2} aria-label={t('{0}. szín törlése', index + 1)}
+        onClick={() => onChange(stops.filter((_, i) => i !== index))}><X size={14} /></button>
+    </div>)}
+    <button type="button" className="button" disabled={stops.length >= 8}
+      onClick={() => onChange([...stops, nextColorStop(stops)])}><Plus size={14} />{t('Szín hozzáadása')}</button>
+  </>;
 }
 
 const effectIcons = { none: Image, zoom: ZoomIn, wave: Waves, light: Sun, mono: Contrast, grid: Grid3X3, focus: Focus, glints: Sparkles };
@@ -337,6 +384,17 @@ function BackgroundImageDialog({ value, settings, onApply, onClose }) {
   </BackgroundDialog>;
 }
 
+function nextColorStop(stops) {
+  const positions = [0, ...stops.map(({ at }) => at).sort((a, b) => a - b), 100];
+  let start = 0;
+  let largest = 0;
+  for (let index = 1; index < positions.length; index += 1) {
+    const gap = positions[index] - positions[index - 1];
+    if (gap > largest) { largest = gap; start = positions[index - 1]; }
+  }
+  return { color: '#f0b8b5', at: Math.round(start + largest / 2) };
+}
+
 function GradientDialog({ value, settings, onApply, onClose }) {
   const [background, setBackground] = useState(value);
   const draft = background.gradient;
@@ -347,17 +405,6 @@ function GradientDialog({ value, settings, onApply, onClose }) {
 
   function editStop(index, key, next) {
     setDraft((old) => ({ ...old, stops: old.stops.map((stop, i) => i === index ? { ...stop, [key]: next } : stop) }));
-  }
-
-  function addStop() {
-    const positions = [0, ...draft.stops.map(({ at }) => at).sort((a, b) => a - b), 100];
-    let start = 0;
-    let largest = 0;
-    for (let index = 1; index < positions.length; index += 1) {
-      const gap = positions[index] - positions[index - 1];
-      if (gap > largest) { largest = gap; start = positions[index - 1]; }
-    }
-    set('stops', [...draft.stops, { color: '#f0b8b5', at: Math.round(start + largest / 2) }]);
   }
 
   return <BackgroundDialog background={background} settings={settings} moving={movingBackground(background)}
@@ -373,7 +420,7 @@ function GradientDialog({ value, settings, onApply, onClose }) {
             <button type="button" className="icon-button" aria-label={t("{0}. szín törlése", index + 1)} disabled={draft.stops.length <= 2} onClick={() => set('stops', draft.stops.filter((_, i) => i !== index))}><X size={14} /></button>
           </div>)}
           <div className="gradient-color-actions">
-            <button type="button" className="button add-gradient-color" disabled={draft.stops.length >= 5} onClick={addStop}><Plus size={14} /> {t("Szín hozzáadása")}</button>
+            <button type="button" className="button add-gradient-color" disabled={draft.stops.length >= 5} onClick={() => set('stops', [...draft.stops, nextColorStop(draft.stops)])}><Plus size={14} /> {t("Szín hozzáadása")}</button>
             <GradientPalette value={{ ...draft, stops: [...draft.stops].sort((a, b) => a.at - b.at) }}
               onChange={(next) => setDraft((old) => ({ ...old, ...next }))} />
           </div>

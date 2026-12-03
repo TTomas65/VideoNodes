@@ -1,3 +1,6 @@
+import { paintLightStreaks } from './light-streaks.js';
+import { lightStreaksControls, lightStreaksEngine } from './light-streaks-settings.js';
+
 export const backgroundModes = { gradient: 'Színátmenet és animáció', pattern: 'Generált minták', image: 'Képfeltöltés' };
 
 const engine = 'canvas-2d';
@@ -24,11 +27,30 @@ function boundedText(value, length) {
   return value.trim();
 }
 
+function controlValue(field, value) {
+  if (field.type === 'color') return hex(value) ? value : field.initial;
+  if (field.type === 'toggle') return typeof value === 'boolean' ? value : field.initial;
+  if (field.type === 'choice') return typeof value === 'string' && Object.hasOwn(field.options, value) ? value : field.initial;
+  if (field.type === 'stops') {
+    return Array.isArray(value) && value.length >= 2 && value.length <= 8 &&
+      value.every((stop) => hex(stop?.color) && numeric(stop.at)) ?
+      value.map(({ color, at }) => ({ color, at: clamp(at, 0, 100) })) : field.initial;
+  }
+  return numeric(value) ? clamp(value, field.min, field.max) : field.initial;
+}
+
 export function readBackgroundExtension(value) {
   try {
-    require(value?.engine === engine && typeof value.mode === 'string' && Object.hasOwn(backgroundModes, value.mode));
+    require(typeof value?.mode === 'string' && Object.hasOwn(backgroundModes, value.mode));
     const id = boundedText(value.id, 128);
     const title = boundedText(value.title, 128);
+    if (value.engine === lightStreaksEngine) {
+      require(value.mode === 'pattern');
+      const controls = lightStreaksControls.map((field) => ({ ...field, initial: controlValue(field, value.initial?.[field.key]) }));
+      return { id, title, mode: value.mode, engine: lightStreaksEngine, animated: value.animated === true, controls,
+        initial: Object.fromEntries(controls.map(({ key, initial }) => [key, initial])) };
+    }
+    require(value.engine === engine);
     require(Array.isArray(value.controls) && value.controls.length <= 12);
     const keys = new Map(variables.map((key) => [key, 'range']));
     const controls = value.controls.map((field) => {
@@ -97,9 +119,7 @@ export function readBackgroundExtension(value) {
 export function backgroundExtensionInstance(definition, values) {
   return { definition, values: Object.fromEntries(definition.controls.map((field) => {
     const value = values && Object.hasOwn(values, field.key) ? values[field.key] : undefined;
-    if (field.type === 'color') return [field.key, hex(value) ? value : field.initial];
-    if (field.type === 'toggle') return [field.key, typeof value === 'boolean' ? value : field.initial];
-    return [field.key, numeric(value) ? clamp(value, field.min, field.max) : field.initial];
+    return [field.key, controlValue(field, value)];
   })) };
 }
 
@@ -112,6 +132,8 @@ export function readBackgroundExtensions(value) {
 }
 
 export const activeBackgroundExtension = (background) => background?.extensions?.[background.mode];
+export const backgroundExtensionMoves = ({ definition, values }) =>
+  definition.animated && (definition.engine !== lightStreaksEngine || values.speed !== 0);
 
 export function setBackgroundExtension(background, instance) {
   const { extensions: installed, ...settings } = background;
@@ -133,6 +155,10 @@ function evaluate(value, scope) {
 const paintColor = (value, scope) => value.startsWith('$') ? scope[value.slice(1)] : value;
 
 export function paintBackgroundExtension(ctx, width, height, { definition, values }, time) {
+  if (definition.engine === lightStreaksEngine) {
+    paintLightStreaks(ctx, width, height, values, definition.animated && numeric(time) ? time : 0);
+    return;
+  }
   const scope = { ...values, time: definition.animated && numeric(time) ? time : 0, index: 0, fraction: 0 };
   const size = Math.min(width, height);
   const number = (value, min, max) => clamp(evaluate(value, scope), min, max);

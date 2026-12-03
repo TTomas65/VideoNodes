@@ -70,7 +70,7 @@ function Swatches({ colors, labels, selected, onChange }) {
 
 const scaleLabels = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 
-export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, initialGradient }) {
+export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, initialGradient, maxStops = 5, showAngle = true }) {
   const [tab, setTab] = useState(onGradient ? 'gradient' : 'colors');
   const [base, setBase] = useState(() => toHsv(value));
   const [picked, setPicked] = useState(value.toLowerCase());
@@ -80,7 +80,8 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
   ]);
   const [endpoint, setEndpoint] = useState(0);
   const [angle, setAngle] = useState(initialGradient?.angle ?? 0);
-  const [steps, setSteps] = useState(initialGradient?.stops.length ?? 3);
+  const [steps, setSteps] = useState(Math.min(initialGradient?.stops.length ?? 3, maxStops));
+  const [existingRamp, setExistingRamp] = useState(() => initialGradient?.stops.length <= maxStops ? initialGradient.stops : null);
   const [shadeCount, setShadeCount] = useState(11);
   const [numbered, setNumbered] = useState(false);
   const [hexDraft, setHexDraft] = useState(null);
@@ -91,13 +92,15 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
   const color = hsvHex(hsv);
   const rgb = toRgb(color);
   const shadeColors = makeShades(baseColor, shadeCount);
-  const ramp = makeRamp(hsvHex(ends[0]), hsvHex(ends[1]), steps);
+  const ramp = existingRamp ?? makeRamp(hsvHex(ends[0]), hsvHex(ends[1]), steps);
   const css = `linear-gradient(${(angle + 90) % 360}deg, ${ramp.map(({ color, at }) => `${color} ${at}%`).join(', ')})`;
 
   function setColor(next) {
     setHexDraft(null);
-    if (gradient) setEnds((colors) => colors.map((color, index) => index === endpoint ? next : color));
-    else setBase(next);
+    if (gradient) {
+      setExistingRamp(null);
+      setEnds((colors) => colors.map((color, index) => index === endpoint ? next : color));
+    } else setBase(next);
     choose(hsvHex(next));
   }
 
@@ -183,8 +186,11 @@ export function PalettePanel({ value, onApply, onCancel, onPreview, onGradient, 
               onClick={() => { setEndpoint(index); choose(hsvHex(color)); }}>
               <span style={{ background: hsvHex(color) }} />{index === 0 ? t("Kezdőszín") : t("Végszín")}</button>)}
           </div>
-          <PaletteSlider label={t("Átmenet iránya")} value={angle} max={359} unit="°" onChange={setAngle} />
-          <Counter label={t("Színpontok")} value={steps} min={2} max={5} onChange={setSteps} />
+          {showAngle && <PaletteSlider label={t("Átmenet iránya")} value={angle} max={359} unit="°" onChange={setAngle} />}
+          <Counter label={t("Színpontok")} value={steps} min={2} max={maxStops} onChange={(next) => {
+            setExistingRamp(null);
+            setSteps(next);
+          }} />
         </div>
         <div className="palette-ramp" style={{ background: css }} />
         <Swatches colors={ramp.map(({ color }) => color)} labels={ramp.map(({ at }) => `${at}%`)} selected={picked} onChange={choose} />

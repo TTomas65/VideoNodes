@@ -15,7 +15,7 @@ A `data` mező tartalma
 | Mező | Érték |
 | --- | --- |
 | `mode` | `gradient` színátmenet, `pattern` generált minta, `image` képre rajzolt effekt |
-| `engine` | `canvas-2d` |
+| `engine` | `canvas-2d`, vagy a lenti beépített `light-streaks` |
 | `animated` | `true` esetén a `$time` a jelenet ideje másodpercben. Statikus bővítménynél nulla. |
 | `controls` | Legfeljebb 12 vezérlő egyedi `key`, olvasható `label` és `initial` értékkel |
 | `layers` | 1–12 réteg rajzolási sorrendben |
@@ -38,3 +38,7 @@ A színátmenet 2–8 megállót fogad. Minden megállóban az `at` a 0 és 1 k�
 A számmezőkben szám, számos vezérlő vagy JSON-tömbként megadott kifejezés használható. A `["mul", "$time", "$speed"]` például a jelenet idejét szorozza a sebességgel. Az `add`, `sub`, `mul`, `div`, `mod`, `min`, `max` két, a `sin`, `cos`, `abs`, `floor` egy értéket fogad. A szögfüggvények radiánban dolgoznak. A program a kifejezések mélységét és a rétegek számát korlátozza.
 
 A színátmenet és a generált minta fekete vászonra rajzol. Képmódban a rétegek a felhasználó által betöltött, elhelyezett kép fölé kerülnek. A képre rajzolt bővítmény használatához adj képet a kártyához.
+
+## Áramló fénycsíkok
+
+Az `Atmeneti` mappából átvett generátor a fenti fájlkeretet és a VideoNodes beépített `light-streaks` rajzolóját használja. Ehhez a motorhoz `pattern` módban a `data.initial` objektum adhat kezdőértékeket a `src/light-streaks-settings.js` vezérlőihez. A módosított értékeket a háttérsablon és a projekt is menti. A `seed` rögzíti a sávok eloszlását, az animációt pedig a jelenet ideje vezérli. A rajzoló WebGL 2-t használ, ahol elérhető, és egy kisebb felbontású szoftveres képet készít a többi böngészőben.

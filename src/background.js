@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { defaultPattern, paintBackgroundPattern, readBackgroundPattern } from './background-patterns';
 import { imageEffectMoves, prepareImageBackground, readImageEffect } from './background-image-effects.js';
-import { activeBackgroundExtension, paintBackgroundExtension, readBackgroundExtensions } from './background-extension.js';
+import { activeBackgroundExtension, backgroundExtensionMoves, paintBackgroundExtension, readBackgroundExtensions } from './background-extension.js';
 
 export const gradientShapes = { linear: 'Lineáris', radial: 'Radiális', lights: 'Fényfoltok' };
 export const gradientMotion = { still: 'Statikus', rotate: 'Forgatás', drift: 'Sodródás', pulse: 'Pulzálás' };
@@ -91,7 +91,7 @@ export async function prepareImage(file) {
 
 export function movingBackground(background) {
   const extension = activeBackgroundExtension(background);
-  if (extension) return extension.definition.animated && usableBackground(background);
+  if (extension) return backgroundExtensionMoves(extension) && usableBackground(background);
   if (background?.mode === 'pattern') {
     const pattern = background.pattern ?? defaultPattern;
     return pattern.animated && pattern.speed !== 0;
